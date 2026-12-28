@@ -1,0 +1,197 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { expect, test } from '@playwright/test';
+
+const manifest = JSON.parse(
+  readFileSync(resolve(process.cwd(), 'public/catalog/catalog-manifest.json'), 'utf8'),
+) as { eanShards: { path: string; prefix?: string }[] };
+const firstPlEanPath = manifest.eanShards.find((s) => s.prefix?.startsWith('590'))!.path;
+const ean590 = JSON.parse(
+  readFileSync(resolve(process.cwd(), 'public/catalog', firstPlEanPath), 'utf8'),
+) as Record<string, [string, string]>;
+const REAL_PL_EAN = Object.keys(ean590)[0];
+
+const FORBIDDEN_MEAL_LABELS = [
+  'Śniadanie',
+  'Drugie śniadanie',
+  'Obiad',
+  'Podwieczorek',
+  'Kolacja',
+];
+
+test.describe('iPhone 14 Plus (428x926) Chronological OLED PWA', () => {
+  test('layout, OLED dark theme, safe thumb-zone, >=16px inputs, zero meal categories, zero database.json', async ({ page }) => {
+    const requestedUrls: string[] = [];
+    page.on('request', (req) => requestedUrls.push(req.url()));
+
+    await page.goto('/');
+    await expect(page.getByTestId('bottom-bar')).toBeVisible();
+
+    // Pure OLED black background & zero horizontal overflow
+    const metrics = await page.evaluate(() => {
+      const bodyStyle = getComputedStyle(document.body);
+      const searchEl = document.querySelector('[data-testid="search-input"]') as HTMLElement;
+      const barRect = document.querySelector('[data-testid="bottom-bar"]')!.getBoundingClientRect();
+      const plusRect = document.querySelector('[data-testid="btn-add-menu"]')!.getBoundingClientRect();
+      const barcodeRect = document.querySelector('[data-testid="btn-barcode"]')!.getBoundingClientRect();
+      return {
+        bg: bodyStyle.backgroundColor,
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+        searchFontSize: parseFloat(getComputedStyle(searchEl).fontSize),
+        barBottom: barRect.bottom,
+        barTop: barRect.top,
+        viewportH: window.innerHeight,
+        plusH: plusRect.height,
+        plusW: plusRect.width,
+        barcodeH: barcodeRect.height,
+        barcodeW: barcodeRect.width,
+        bodyText: document.body.innerText,
+      };
+    });
+
+    expect(metrics.bg).toBe('rgb(0, 0, 0)');
+    expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth);
+    expect(metrics.searchFontSize).toBeGreaterThanOrEqual(16);
+    // Thumb-zone: bottom bar sits in lower portion of the 926pt viewport
+    expect(metrics.barTop).toBeGreaterThan(metrics.viewportH - 120);
+    expect(metrics.plusH).toBeGreaterThanOrEqual(44);
+    expect(metrics.plusW).toBeGreaterThanOrEqual(44);
+    expect(metrics.barcodeH).toBeGreaterThanOrEqual(44);
+    expect(metrics.barcodeW).toBeGreaterThanOrEqual(44);
+
+    // Zero meal categories anywhere
+    for (const bad of FORBIDDEN_MEAL_LABELS) {
+      expect(metrics.bodyText).not.toContain(bad);
+    }
+
+    // Never fetches any monolithic database.json
+    expect(requestedUrls.some((u) => u.includes('database.json'))).toBe(false);
+  });
+
+  test('full Polish NL + Cooking Yield (rostbef 220g cooked in butter) -> chronological timeline -> water/caffeine -> edit/delete/undo', async ({ page }) => {
+    await page.goto('/');
+
+    // 1. Type Polish NL query into bottom thumb-zone search bar
+    const search = page.getByTestId('search-input');
+    await search.click();
+    await search.fill('stek rostbef 220g po usmażeniu na maśle medium');
+
+    await expect(page.getByTestId('nl-banner')).toBeVisible();
+    await expect(page.getByTestId('nl-banner')).toContainText('220g');
+    await expect(page.getByTestId('nl-banner')).toContainText('Patelnia');
+    await expect(page.getByTestId('nl-banner')).toContainText('Masło');
+
+    // Pick first Rostbef result
+    const firstHit = page.getByTestId('search-result-row').first();
+    await expect(firstHit).toBeVisible();
+    await firstHit.click();
+
+    // ProductLogSheet opens prefilled with cooked mode, pan_fry, butter, medium
+    await expect(page.getByTestId('product-log-sheet')).toBeVisible();
+    await expect(page.getByTestId('mode-cooked')).toHaveClass(/active/);
+    await expect(page.getByTestId('method-pan_fry')).toHaveClass(/active/);
+    await expect(page.getByTestId('fat-butter')).toHaveClass(/active/);
+    await expect(page.getByTestId('doneness-medium')).toHaveClass(/active/);
+
+    // Expand transparent physics breakdown
+    await page.getByTestId('toggle-breakdown').click();
+    const breakdown = page.getByTestId('breakdown-details');
+    await expect(breakdown).toBeVisible();
+    await expect(breakdown).toContainText('Surowa masa jadalna');
+    await expect(breakdown).toContainText('Wchłonięty tłuszcz');
+
+    // Confirm log onto chronological timeline
+    await page.getByTestId('btn-confirm-log').click();
+    await expect(page.getByTestId('timeline-entry')).toHaveCount(1);
+    const totalKcal = Number(await page.getByTestId('total-kcal').innerText());
+    expect(totalKcal).toBeGreaterThan(350);
+
+    // 2. Expand Micronutrient panel & log +250ml water and +Espresso
+    await page.getByTestId('macro-summary-toggle').click();
+    await expect(page.getByTestId('micro-panel')).toBeVisible();
+    await page.getByTestId('quick-water-250').click();
+    await page.getByTestId('quick-caffeine-80').click();
+    await expect(page.getByTestId('timeline-entry')).toHaveCount(3);
+    await page.getByTestId('macro-summary-toggle').click(); // collapse
+
+    // 3. Edit entry -> Duplicate & Delete with Undo
+    await page.getByTestId('timeline-entry').first().click();
+    await expect(page.getByTestId('entry-edit-sheet')).toBeVisible();
+    await page.getByTestId('btn-duplicate-entry').click();
+    await expect(page.getByTestId('timeline-entry')).toHaveCount(4);
+
+    await page.getByTestId('timeline-entry').first().click();
+    await page.getByTestId('btn-delete-entry').click();
+    await expect(page.getByTestId('timeline-entry')).toHaveCount(3);
+    await expect(page.getByTestId('undo-toast')).toBeVisible();
+    await page.getByTestId('btn-undo-delete').click();
+    await expect(page.getByTestId('timeline-entry')).toHaveCount(4);
+
+    // 4. Verify sharded RAM budget via live diagnostics (never loaded whole catalog!)
+    const memStats = await page.evaluate(async () => {
+      const diag = (window as unknown as { __CALORIE_DIAG__: { getMemoryStats: () => Promise<{ inMemoryBytes: number; maxRamBytes: number; networkFetches: { search: number; details: number } }> } }).__CALORIE_DIAG__;
+      return diag.getMemoryStats();
+    });
+    expect(memStats.inMemoryBytes).toBeLessThan(memStats.maxRamBytes);
+    expect(memStats.networkFetches.search).toBeLessThanOrEqual(4);
+    expect(memStats.networkFetches.details).toBeLessThanOrEqual(2);
+  });
+
+  test('barcode modal (real Polish EAN + scale barcode warning) & Settings/IntegrationInbox fridge flow', async ({ page }) => {
+    await page.goto('/');
+
+    // 1. Open barcode scanner & test Polish 20-29 scale barcode warning
+    await page.getByTestId('btn-barcode').click();
+    await expect(page.getByTestId('barcode-modal')).toBeVisible();
+    await page.getByTestId('manual-ean-input').fill('2101234005009');
+    await page.getByTestId('btn-ean-lookup').click();
+    await expect(page.getByTestId('ean-scale-alert')).toBeVisible();
+
+    // 2. Look up a REAL Polish 5900* EAN from public/catalog/ean/e_5900.json
+    await page.getByTestId('manual-ean-input').fill(REAL_PL_EAN);
+    await page.getByTestId('btn-ean-lookup').click();
+    await expect(page.getByTestId('product-log-sheet')).toBeVisible();
+
+    // Test non-destructive label override
+    await page.getByTestId('btn-edit-label').click();
+    await page.getByTestId('ov-kcal').fill('321');
+    await page.getByTestId('btn-save-override').click();
+    await expect(page.getByTestId('product-log-sheet')).toContainText('nadpisano');
+    await page.getByTestId('btn-confirm-log').click();
+    await expect(page.getByTestId('timeline-entry')).toHaveCount(1);
+
+    // 3. Settings: configure Client ID, import IntegrationInbox JSON, verify "W lodówce" chip
+    await page.getByTestId('btn-settings').click();
+    await expect(page.getByTestId('settings-sheet')).toBeVisible();
+    await page.getByTestId('input-client-id').fill('demo-test-id.apps.googleusercontent.com');
+    await page.getByTestId('btn-save-client-id').click();
+
+    const inboxBatch = JSON.stringify({
+      schemaVersion: '1.0.0',
+      kind: 'shopping-app/purchases',
+      batch_id: 'e2e_1',
+      producer: 'shopping-app',
+      createdAtMs: Date.now(),
+      items: [
+        {
+          purchase_item_id: 'pur_e2e_1',
+          name: 'Skyr Pilos',
+          brand: 'Pilos',
+          store: 'Lidl',
+          package_weight_g: 150,
+          quantity: 2,
+          price_pln: 2.99,
+          purchasedAtMs: Date.now(),
+        },
+      ],
+    });
+    await page.getByTestId('inbox-json-input').fill(inboxBatch);
+    await page.getByTestId('btn-import-inbox').click();
+    await expect(page.getByTestId('memory-diagnostics')).toContainText('45');
+    await page.getByTestId('settings-sheet').getByRole('button', { name: 'Zamknij' }).click();
+
+    // "W lodówce" suggestion chip now appears on the home screen!
+    await expect(page.getByTestId('habit-strip')).toContainText('W lodówce: Skyr Pilos');
+  });
+});

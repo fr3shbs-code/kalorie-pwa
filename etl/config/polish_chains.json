@@ -1,0 +1,372 @@
+{
+  "schema_version": "1.0.0",
+  "canonical_chains": [
+    "Biedronka",
+    "Lidl",
+    "Żabka",
+    "Kaufland",
+    "Intermarché",
+    "Auchan",
+    "Dino",
+    "Carrefour"
+  ],
+  "chains": {
+    "Biedronka": {
+      "poland_only_store_aliases": [
+        "biedronka",
+        "biedronka polska",
+        "sklep biedronka",
+        "jeronimo martins polska"
+      ],
+      "pan_eu_store_aliases": [
+        "jeronimo martins"
+      ],
+      "store_prefix_tokens": [
+        "biedronka"
+      ],
+      "poland_only_private_label_brands": [
+        "biedronka",
+        "jeronimo martins polska",
+        "mleczna dolina",
+        "kraina mies",
+        "kraina wedlin",
+        "kraina wedlin nature",
+        "fruvita",
+        "fruvita pure",
+        "go active",
+        "go vege",
+        "govege",
+        "vitanella",
+        "madero",
+        "nasza spizarnia",
+        "culineo",
+        "marinero",
+        "top chips",
+        "bonitki",
+        "riviva",
+        "polaris",
+        "swiatowid",
+        "pastani",
+        "sottile gusto",
+        "cafe d or",
+        "plony natury",
+        "bakallino",
+        "magnetic",
+        "gustobello",
+        "delikate",
+        "vital fresh",
+        "wyborowa kuchnia",
+        "wyborna"
+      ],
+      "pan_eu_private_label_brands": [
+        "go bio",
+        "jeronimo martins"
+      ],
+      "excluded_foreign_brands": [
+        "pingo doce"
+      ]
+    },
+    "Lidl": {
+      "poland_only_store_aliases": [
+        "lidl polska",
+        "lidl pl",
+        "lidl poland",
+        "lidl sp z o o"
+      ],
+      "pan_eu_store_aliases": [
+        "lidl",
+        "lidl market"
+      ],
+      "store_prefix_tokens": [
+        "lidl polska",
+        "lidl"
+      ],
+      "poland_only_private_label_brands": [
+        "lidl polska",
+        "ryneczek lidla",
+        "piekarnia w sercu lidla",
+        "kuchnia lidla",
+        "pikok pure"
+      ],
+      "pan_eu_private_label_brands": [
+        "lidl",
+        "pilos",
+        "pikok",
+        "milbona",
+        "chef select",
+        "chef select to go",
+        "solevita",
+        "kania",
+        "alesto",
+        "tastino",
+        "saguaro",
+        "freeway",
+        "crownfield",
+        "nixe",
+        "dulano",
+        "ocean sea",
+        "fin carre",
+        "mr choc",
+        "vitasia",
+        "italiamo",
+        "combino",
+        "culinea",
+        "freshona",
+        "trattoria alfredo",
+        "vemondo",
+        "gelatelli",
+        "snack day",
+        "mcennedy",
+        "belbake",
+        "lovilio",
+        "bellarom",
+        "lord nelson",
+        "maribel",
+        "deluxe",
+        "favorina",
+        "bio organic",
+        "milbona high protein",
+        "pilos high protein"
+      ]
+    },
+    "Żabka": {
+      "poland_only_store_aliases": [
+        "zabka",
+        "zabka polska",
+        "zabka nano",
+        "zabka cafe",
+        "sklep zabka"
+      ],
+      "pan_eu_store_aliases": [],
+      "store_prefix_tokens": [
+        "zabka"
+      ],
+      "poland_only_private_label_brands": [
+        "zabka",
+        "zabka polska",
+        "zabka cafe",
+        "szamamm",
+        "tomcio paluch",
+        "dobra karma",
+        "foodini",
+        "haps",
+        "plant hunter",
+        "le munch",
+        "wycisk",
+        "prosto z pieca",
+        "od nova",
+        "odnova"
+      ],
+      "pan_eu_private_label_brands": []
+    },
+    "Kaufland": {
+      "poland_only_store_aliases": [
+        "kaufland polska",
+        "kaufland pl",
+        "kaufland poland",
+        "kaufland polska markety"
+      ],
+      "pan_eu_store_aliases": [
+        "kaufland"
+      ],
+      "store_prefix_tokens": [
+        "kaufland polska",
+        "kaufland"
+      ],
+      "poland_only_private_label_brands": [
+        "kaufland polska",
+        "k stad",
+        "k stad takie dobre",
+        "kaufland stad takie dobre"
+      ],
+      "pan_eu_private_label_brands": [
+        "kaufland",
+        "k classic",
+        "k favorites",
+        "k favourites",
+        "k take it veggie",
+        "k bio",
+        "k to go",
+        "k free",
+        "k purland",
+        "k mistral"
+      ]
+    },
+    "Intermarché": {
+      "poland_only_store_aliases": [
+        "intermarche polska",
+        "intermarche pl",
+        "intermarche poland",
+        "itm polska",
+        "grupa muszkieterowie",
+        "muszkieterowie"
+      ],
+      "pan_eu_store_aliases": [
+        "intermarche",
+        "intermarche super",
+        "intermarche hyper",
+        "intermarche express",
+        "intermarche contact",
+        "intermarche drive"
+      ],
+      "store_prefix_tokens": [
+        "intermarche polska",
+        "intermarche"
+      ],
+      "poland_only_private_label_brands": [
+        "intermarche polska",
+        "itm polska"
+      ],
+      "pan_eu_private_label_brands": [
+        "intermarche",
+        "paturages",
+        "chabrior",
+        "monique ranou",
+        "paquito",
+        "jean roze",
+        "fiorini",
+        "odyssee",
+        "volandry",
+        "bouton d or",
+        "itineraire des saveurs",
+        "saint eloi",
+        "cote table",
+        "top budget",
+        "claude leger",
+        "regain",
+        "ivoria",
+        "les croises",
+        "pomo",
+        "st eloi"
+      ],
+      "excluded_foreign_brands": [
+        "marque repere"
+      ]
+    },
+    "Auchan": {
+      "poland_only_store_aliases": [
+        "auchan polska",
+        "auchan pl",
+        "auchan poland",
+        "auchan supermarket polska",
+        "moja auchan",
+        "easy auchan"
+      ],
+      "pan_eu_store_aliases": [
+        "auchan",
+        "auchan supermarche",
+        "auchan supermarket",
+        "auchan drive",
+        "auchan direct",
+        "simply market",
+        "atac"
+      ],
+      "store_prefix_tokens": [
+        "auchan polska",
+        "auchan"
+      ],
+      "poland_only_private_label_brands": [
+        "auchan polska",
+        "pewni dobrego",
+        "auchan pewni dobrego"
+      ],
+      "pan_eu_private_label_brands": [
+        "auchan",
+        "auchan bio",
+        "auchan gourmet",
+        "auchan collection",
+        "auchan mmm",
+        "auchan baby",
+        "pouce"
+      ]
+    },
+    "Dino": {
+      "poland_only_store_aliases": [
+        "market dino",
+        "dino market",
+        "dino polska",
+        "sklep dino",
+        "markety dino"
+      ],
+      "pan_eu_store_aliases": [
+        "dino"
+      ],
+      "store_prefix_tokens": [
+        "dino polska",
+        "market dino",
+        "dino market",
+        "dino"
+      ],
+      "poland_only_private_label_brands": [
+        "dino polska",
+        "market dino",
+        "agro rydzyna",
+        "agroridzyna"
+      ],
+      "pan_eu_private_label_brands": [
+        "dino"
+      ],
+      "excluded_foreign_brands": [
+        "hiperdino",
+        "superdino"
+      ]
+    },
+    "Carrefour": {
+      "poland_only_store_aliases": [
+        "carrefour polska",
+        "carrefour pl",
+        "carrefour poland",
+        "carrefour express polska",
+        "carrefour market polska",
+        "globi"
+      ],
+      "pan_eu_store_aliases": [
+        "carrefour",
+        "carrefour market",
+        "carrefour express",
+        "carrefour bio",
+        "carrefour city",
+        "carrefour contact",
+        "carrefour fr",
+        "carrefour drive"
+      ],
+      "store_prefix_tokens": [
+        "carrefour polska",
+        "carrefour"
+      ],
+      "poland_only_private_label_brands": [
+        "carrefour polska",
+        "jakosc z natury carrefour",
+        "carrefour jakosc z natury"
+      ],
+      "pan_eu_private_label_brands": [
+        "carrefour",
+        "carrefour classic",
+        "carrefour bio",
+        "carrefour extra",
+        "carrefour selection",
+        "carrefour sensation",
+        "carrefour veggie",
+        "carrefour market",
+        "carrefour simpl",
+        "simpl",
+        "reflets de france",
+        "terre d italia"
+      ]
+    }
+  },
+  "polish_language_markers": {
+    "unique_diacritics": "łŁńŃśŚźŹżŻ",
+    "food_stopwords": [
+      "skladniki", "mleko", "woda", "cukier", "sol", "maka", "pszenna",
+      "olej", "rzepakowy", "slonecznikowy", "bialko", "tluszcz", "weglowodany",
+      "jogurt", "serek", "ser", "szynka", "kielbasa", "chleb", "bulka",
+      "maslo", "kurczak", "kurczaka", "wieprzowy", "wieprzowe", "wolowy",
+      "wolowe", "smak", "smaku", "polska", "polski", "wyprodukowano",
+      "pasteryzowane", "gazowany", "niegazowany", "napoj", "sok", "ciastka",
+      "czekolada", "platki", "kasza", "makaron", "ryz", "ziemniaki", "zupa",
+      "sos", "ketchup", "musztarda", "majonez", "kawa", "herbata", "piwo",
+      "naturalny", "owocowy", "truskawkowy", "waniliowy", "malinowy", "jablkowy"
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.etl_cache/
+public/catalog.tmp/
+__pycache__/
+*.pyc
+*.pyo
+test-results/
+playwright-report/
+.env
+.env.local
+.DS_Store

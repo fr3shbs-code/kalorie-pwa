@@ -1,0 +1,757 @@
+/**
+ * Secondary sheets — kept cleanly off the home screen so the main timeline stays uncluttered:
+ *  - EntryEditSheet (edit time HH:mm, weight, duplicate, delete)
+ *  - CustomProductSheet (add custom product saved to SharedCatalog + Drive)
+ *  - CompositeMealSheet (build & log multi-ingredient meals)
+ *  - TrendsSheet (7/30-day averages, RWS deficiency/excess alerts, recurring store products)
+ *  - SettingsSheet (Google Drive GIS sign-in, runtime Client ID, sync/backup/JSON export,
+ *                   IntegrationInbox import, daily targets, RAM/shard diagnostics)
+ */
+import React, { useEffect, useState } from 'react';
+import type {
+  AppSettings,
+  CatalogProduct,
+  ChronologicalLogEntry,
+  CompositeMeal,
+  CompositeMealIngredient,
+  CookingCategory,
+  UserProfile,
+} from '../contracts/types';
+import { POLISH_CHAINS } from '../contracts/types';
+import { scaleProduct, sumTotals } from '../engines/culinary/engine';
+import type { ConsumptionProfile } from '../engines/habits/habits';
+import type { CatalogMemoryStats, CatalogRepository } from '../storage/catalogRepo';
+import { generateUuid } from '../storage/diaryRepo';
+import type { AuthState } from '../sync/gisAuth';
+import type { SyncStatus } from '../sync/syncEngine';
+import { CloseIcon, GoogleLogoIcon } from './Icons';
+
+/* ------------------------------------------------------------------ */
+/* 1. Entry Edit Sheet                                                 */
+/* ------------------------------------------------------------------ */
+
+export const EntryEditSheet: React.FC<{
+  entry: ChronologicalLogEntry;
+  onClose: () => void;
+  onUpdate: (entryId: string, patch: { time: string; scaleFactor: number }) => void;
+  onDuplicate: (entry: ChronologicalLogEntry) => void;
+  onDelete: (entry: ChronologicalLogEntry) => void;
+}> = ({ entry, onClose, onUpdate, onDuplicate, onDelete }) => {
+  const [time, setTime] = useState(entry.time);
+  const [weightStr, setWeightStr] = useState(String(Math.round(entry.eaten_weight_g)));
+
+  const handleSave = () => {
+    const newW = Math.max(1, parseFloat(weightStr.replace(',', '.')) || entry.eaten_weight_g);
+    const scaleFactor = entry.eaten_weight_g > 0 ? newW / entry.eaten_weight_g : 1;
+    onUpdate(entry.entry_id, { time, scaleFactor });
+    onClose();
+  };
+
+  return (
+    <div className="sheet-backdrop" onClick={onClose} data-testid="entry-edit-sheet">
+      <div className="sheet" onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-header">
+          <h2 className="sheet-title">{entry.name}</h2>
+          <button type="button" className="icon-btn icon-btn-sm" aria-label="Zamknij" onClick={onClose}>
+            <CloseIcon />
+          </button>
+        </div>
+        <div className="sheet-body">
+          <div className="grid-2">
+            <div className="field">
+              <label>Godzina</label>
+              <input className="input" type="time" value={time} onChange={(e) => setTime(e.target.value)} data-testid="edit-entry-time" />
+            </div>
+            <div className="field">
+              <label>Waga na talerzu (g)</label>
+              <input className="input" inputMode="decimal" value={weightStr} onChange={(e) => setWeightStr(e.target.value)} data-testid="edit-entry-weight" />
+            </div>
+          </div>
+
+          <div className="stat-card">
+            <strong>{Math.round(entry.totals.kcal)} kcal</strong>
+            <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+              Białko {entry.totals.protein_g}g · Węgle {entry.totals.carbs_g}g · Tłuszcze {entry.totals.fat_g}g · Błonnik {entry.totals.fiber_g}g
+            </span>
+          </div>
+
+          <div className="grid-2">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => {
+                onDuplicate(entry);
+                onClose();
+              }}
+              data-testid="btn-duplicate-entry"
+            >
+              Duplikuj na teraz
+            </button>
+            <button
+              type="button"
+              className="btn btn-danger"
+              onClick={() => {
+                onDelete(entry);
+                onClose();
+              }}
+              data-testid="btn-delete-entry"
+            >
+              Usuń wpis
+            </button>
+          </div>
+        </div>
+        <div className="sheet-footer">
+          <button type="button" className="btn btn-primary" onClick={handleSave} data-testid="btn-save-entry">
+            Zapisz zmiany
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* ------------------------------------------------------------------ */
+/* 2. Custom Product Sheet                                             */
+/* ------------------------------------------------------------------ */
+
+export const CustomProductSheet: React.FC<{
+  initialEan?: string;
+  onClose: () => void;
+  onSave: (product: CatalogProduct) => Promise<void>;
+}> = ({ initialEan = '', onClose, onSave }) => {
+  const [name, setName] = useState('');
+  const [brand, setBrand] = useState('');
+  const [ean, setEan] = useState(initialEan);
+  const [store, setStore] = useState('');
+  const [pkgWeight, setPkgWeight] = useState('');
+  const [kcal, setKcal] = useState('');
+  const [protein, setProtein] = useState('');
+  const [carbs, setCarbs] = useState('');
+  const [fiber, setFiber] = useState('0');
+  const [fat, setFat] = useState('');
+  const [salt, setSalt] = useState('0');
+  const [cookCat, setCookCat] = useState<CookingCategory>('non_cookable');
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) {
+      setError('Podaj nazwę produktu.');
+      return;
+    }
+    const p = Math.max(0, parseFloat(protein.replace(',', '.')) || 0);
+    const c = Math.max(0, parseFloat(carbs.replace(',', '.')) || 0);
+    const f = Math.max(0, parseFloat(fat.replace(',', '.')) || 0);
+    const fib = Math.max(0, parseFloat(fiber.replace(',', '.')) || 0);
+    const slt = Math.max(0, parseFloat(salt.replace(',', '.')) || 0);
+    const k = Math.max(0, parseFloat(kcal.replace(',', '.')) || Math.round(4 * p + 4 * c + 9 * f));
+    const pkg = parseFloat(pkgWeight.replace(',', '.')) || null;
+    const pid = `custom_${generateUuid().slice(0, 12)}`;
+
+    const product: CatalogProduct = {
+      product_id: pid,
+      id: pid,
+      ean: ean.trim() || null,
+      name: name.trim(),
+      brand: brand.trim() || null,
+      store: store || null,
+      store_tags: store ? [store] : [],
+      category: 'custom',
+      cooking_category: cookCat,
+      package_weight_g: pkg,
+      last_known_price_pln: null,
+      per_100g: {
+        kcal: k,
+        protein_g: p,
+        carbs_g: c,
+        sugars_g: 0,
+        fiber_g: fib,
+        fat_g: f,
+        saturated_fat_g: 0,
+        salt_g: slt,
+      },
+      micronutrients: {
+        sodium_mg: Math.round((slt / 2.5) * 1000),
+      },
+      micros_source: 'label',
+      common_portions: pkg
+        ? [{ label: `1 opakowanie (${pkg}g)`, grams: pkg, unit: 'g', isDefault: true }]
+        : [{ label: '100g', grams: 100, unit: 'g', isDefault: true }],
+      source: 'custom',
+      is_raw_cookable: cookCat !== 'non_cookable',
+      default_unit: 'g',
+    };
+    await onSave(product);
+    onClose();
+  };
+
+  return (
+    <div className="sheet-backdrop" onClick={onClose} data-testid="custom-product-sheet">
+      <div className="sheet" onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-header">
+          <h2 className="sheet-title">Nowy własny produkt</h2>
+          <button type="button" className="icon-btn icon-btn-sm" aria-label="Zamknij" onClick={onClose}>
+            <CloseIcon />
+          </button>
+        </div>
+        <form onSubmit={handleSubmit} className="sheet-body">
+          {error && <div className="alert-box danger">{error}</div>}
+          <div className="field">
+            <label>Nazwa produktu *</label>
+            <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="np. Serek wiejski z lokalnej mleczarni" data-testid="custom-name" />
+          </div>
+          <div className="grid-2">
+            <div className="field">
+              <label>Marka</label>
+              <input className="input" value={brand} onChange={(e) => setBrand(e.target.value)} />
+            </div>
+            <div className="field">
+              <label>Kod EAN</label>
+              <input className="input" inputMode="numeric" value={ean} onChange={(e) => setEan(e.target.value)} />
+            </div>
+          </div>
+          <div className="grid-2">
+            <div className="field">
+              <label>Sklep</label>
+              <select className="select" value={store} onChange={(e) => setStore(e.target.value)}>
+                <option value="">Dowolny / brak</option>
+                {POLISH_CHAINS.map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label>Waga opakowania (g)</label>
+              <input className="input" inputMode="decimal" value={pkgWeight} onChange={(e) => setPkgWeight(e.target.value)} placeholder="np. 200" />
+            </div>
+          </div>
+
+          <div className="grid-2">
+            <div className="field">
+              <label>Kalorie (kcal / 100g)</label>
+              <input className="input" inputMode="decimal" value={kcal} onChange={(e) => setKcal(e.target.value)} placeholder="auto z makro" data-testid="custom-kcal" />
+            </div>
+            <div className="field">
+              <label>Białko (g / 100g)</label>
+              <input className="input" inputMode="decimal" value={protein} onChange={(e) => setProtein(e.target.value)} data-testid="custom-protein" />
+            </div>
+            <div className="field">
+              <label>Węglowodany (g / 100g)</label>
+              <input className="input" inputMode="decimal" value={carbs} onChange={(e) => setCarbs(e.target.value)} data-testid="custom-carbs" />
+            </div>
+            <div className="field">
+              <label>Tłuszcze (g / 100g)</label>
+              <input className="input" inputMode="decimal" value={fat} onChange={(e) => setFat(e.target.value)} data-testid="custom-fat" />
+            </div>
+            <div className="field">
+              <label>Błonnik (g / 100g)</label>
+              <input className="input" inputMode="decimal" value={fiber} onChange={(e) => setFiber(e.target.value)} />
+            </div>
+            <div className="field">
+              <label>Sól (g / 100g)</label>
+              <input className="input" inputMode="decimal" value={salt} onChange={(e) => setSalt(e.target.value)} />
+            </div>
+          </div>
+
+          <div className="field">
+            <label>Kategoria obróbki termicznej</label>
+            <select className="select" value={cookCat} onChange={(e) => setCookCat(e.target.value as CookingCategory)}>
+              <option value="non_cookable">Gotowy do spożycia (bez przeliczania obróbki)</option>
+              <option value="beef_steak">Wołowina / stek</option>
+              <option value="poultry_breast">Pierś z kurczaka</option>
+              <option value="poultry_thigh_quarter">Udo / ćwiartka z kurczaka</option>
+              <option value="pork_loin">Schab wieprzowy</option>
+              <option value="fish_lean">Ryba chuda</option>
+              <option value="fish_fatty">Ryba tłusta</option>
+              <option value="potato">Ziemniaki</option>
+              <option value="rice_white">Ryż biały</option>
+              <option value="pasta">Makaron</option>
+              <option value="groats_buckwheat">Kasza gryczana</option>
+              <option value="veg_firm">Warzywa</option>
+            </select>
+          </div>
+
+          <button type="submit" className="btn btn-primary" data-testid="btn-save-custom">
+            Zapisz produkt i zaloguj
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+/* ------------------------------------------------------------------ */
+/* 3. Composite Meal Sheet                                             */
+/* ------------------------------------------------------------------ */
+
+export const CompositeMealSheet: React.FC<{
+  catalog: CatalogRepository;
+  meals: CompositeMeal[];
+  onClose: () => void;
+  onSaveMeal: (meal: Omit<CompositeMeal, 'meal_id' | 'schemaVersion' | 'createdAtMs' | 'updatedAtMs'>) => Promise<void>;
+  onLogMeal: (meal: CompositeMeal) => Promise<void>;
+  onDeleteMeal: (mealId: string) => Promise<void>;
+}> = ({ catalog, meals, onClose, onSaveMeal, onLogMeal, onDeleteMeal }) => {
+  const [name, setName] = useState('');
+  const [query, setQuery] = useState('');
+  const [hits, setHits] = useState<{ id: string; n: string; d: string; k: number }[]>([]);
+  const [ingredients, setIngredients] = useState<CompositeMealIngredient[]>([]);
+
+  useEffect(() => {
+    let cancel = false;
+    if (query.trim().length < 2) {
+      setHits([]);
+      return;
+    }
+    const t = setTimeout(async () => {
+      const res = await catalog.search(query, { limit: 6 });
+      if (!cancel) setHits(res.results.map((r) => ({ id: r.entry.id, n: r.entry.n, d: r.entry.d, k: r.entry.k })));
+    }, 150);
+    return () => {
+      cancel = true;
+      clearTimeout(t);
+    };
+  }, [query, catalog]);
+
+  const addIng = async (hit: { id: string; n: string; d: string }) => {
+    const found = await catalog.getProductById(hit.id, hit.d);
+    if (!found) return;
+    const grams = found.product.common_portions[0]?.grams ?? 100;
+    const totals = scaleProduct(found.product, grams);
+    setIngredients((prev) => [...prev, { product_id: found.product.product_id, name: found.product.name, grams, totals }]);
+    setQuery('');
+    setHits([]);
+  };
+
+  const updateIngGrams = async (idx: number, grams: number) => {
+    const cur = ingredients[idx];
+    const found = await catalog.getProductById(cur.product_id);
+    if (!found) return;
+    const totals = scaleProduct(found.product, grams);
+    setIngredients((prev) => prev.map((it, i) => (i === idx ? { ...it, grams, totals } : it)));
+  };
+
+  const totalTotals = sumTotals(ingredients.map((i) => i.totals));
+  const totalWeight = ingredients.reduce((s, i) => s + i.grams, 0);
+
+  const handleSave = async () => {
+    if (!name.trim() || !ingredients.length) return;
+    await onSaveMeal({
+      name: name.trim(),
+      ingredients,
+      total_weight_g: Math.round(totalWeight),
+      totals: totalTotals,
+    });
+    setName('');
+    setIngredients([]);
+  };
+
+  return (
+    <div className="sheet-backdrop" onClick={onClose} data-testid="composite-meal-sheet">
+      <div className="sheet" onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-header">
+          <h2 className="sheet-title">Posiłki złożone</h2>
+          <button type="button" className="icon-btn icon-btn-sm" aria-label="Zamknij" onClick={onClose}>
+            <CloseIcon />
+          </button>
+        </div>
+        <div className="sheet-body">
+          {meals.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div className="micro-section-title" style={{ marginTop: 0 }}>Zapisane posiłki (1-tap)</div>
+              {meals.map((m) => (
+                <div key={m.meal_id} className="stat-card" style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div>
+                    <strong style={{ fontSize: 14 }}>{m.name}</strong>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                      {Math.round(m.totals.kcal)} kcal · B{Math.round(m.totals.protein_g)} W{Math.round(m.totals.carbs_g)} T{Math.round(m.totals.fat_g)} · {m.total_weight_g}g
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={async () => {
+                        await onLogMeal(m);
+                        onClose();
+                      }}
+                    >
+                      Dodaj
+                    </button>
+                    <button type="button" className="btn btn-danger btn-sm" onClick={() => onDeleteMeal(m.meal_id)}>
+                      ×
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="micro-section-title">Utwórz nowy posiłek złożony</div>
+          <div className="field">
+            <label>Nazwa posiłku</label>
+            <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="np. Moja owsianka białkowa" />
+          </div>
+          <div className="field">
+            <label>Dodaj składnik z bazy</label>
+            <input className="input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Szukaj składnika..." />
+            {hits.map((h) => (
+              <button key={h.id} type="button" className="result-row" onClick={() => void addIng(h)}>
+                <span className="result-name">{h.n}</span>
+                <span className="result-kcal">{Math.round(h.k)} kcal</span>
+              </button>
+            ))}
+          </div>
+
+          {ingredients.map((ing, idx) => (
+            <div key={`${ing.product_id}-${idx}`} className="stat-card" style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 13, fontWeight: 600 }}>{ing.name}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{Math.round(ing.totals.kcal)} kcal</div>
+              </div>
+              <input
+                className="input"
+                style={{ width: 84, minHeight: 38 }}
+                inputMode="decimal"
+                value={ing.grams}
+                onChange={(e) => void updateIngGrams(idx, Math.max(1, parseFloat(e.target.value) || 0))}
+              />
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                onClick={() => setIngredients((prev) => prev.filter((_, i) => i !== idx))}
+              >
+                ×
+              </button>
+            </div>
+          ))}
+
+          {ingredients.length > 0 && (
+            <div className="stat-card">
+              <strong>Suma: {Math.round(totalTotals.kcal)} kcal ({Math.round(totalWeight)}g)</strong>
+              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                B {totalTotals.protein_g}g · W {totalTotals.carbs_g}g · T {totalTotals.fat_g}g
+              </span>
+            </div>
+          )}
+
+          <button type="button" className="btn btn-primary" disabled={!name.trim() || !ingredients.length} onClick={handleSave}>
+            Zapisz posiłek na Google Drive
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* ------------------------------------------------------------------ */
+/* 4. Trends & Habits Profile Sheet (7 / 30 days)                      */
+/* ------------------------------------------------------------------ */
+
+export const TrendsSheet: React.FC<{
+  profile: ConsumptionProfile;
+  onClose: () => void;
+}> = ({ profile, onClose }) => {
+  return (
+    <div className="sheet-backdrop" onClick={onClose} data-testid="trends-sheet">
+      <div className="sheet" onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-header">
+          <h2 className="sheet-title">Nawyki i trendy (7 / 30 dni)</h2>
+          <button type="button" className="icon-btn icon-btn-sm" aria-label="Zamknij" onClick={onClose}>
+            <CloseIcon />
+          </button>
+        </div>
+        <div className="sheet-body">
+          <div className="grid-2">
+            <div className="stat-card">
+              <span style={{ fontSize: 11, color: 'var(--text-dim)' }}>ŚREDNIA 7 DNI ({profile.days7.completeDays} pełnych dni)</span>
+              {profile.days7.avg ? (
+                <>
+                  <strong style={{ fontSize: 18 }}>{Math.round(profile.days7.avg.kcal)} kcal</strong>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                    B {Math.round(profile.days7.avg.protein_g)}g · W {Math.round(profile.days7.avg.carbs_g)}g · T {Math.round(profile.days7.avg.fat_g)}g
+                  </span>
+                  <span style={{ fontSize: 11, color: 'var(--text-dim)' }}>
+                    Potas {Math.round(profile.days7.avg.micros.potassium_mg ?? 0)}mg · Błonnik {Math.round(profile.days7.avg.fiber_g)}g
+                  </span>
+                </>
+              ) : (
+                <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Brak pełnych dni (&ge;500 kcal)</span>
+              )}
+            </div>
+
+            <div className="stat-card">
+              <span style={{ fontSize: 11, color: 'var(--text-dim)' }}>ŚREDNIA 30 DNI ({profile.days30.completeDays} pełnych dni)</span>
+              {profile.days30.avg ? (
+                <>
+                  <strong style={{ fontSize: 18 }}>{Math.round(profile.days30.avg.kcal)} kcal</strong>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                    B {Math.round(profile.days30.avg.protein_g)}g · W {Math.round(profile.days30.avg.carbs_g)}g · T {Math.round(profile.days30.avg.fat_g)}g
+                  </span>
+                </>
+              ) : (
+                <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Brak pełnych dni (&ge;500 kcal)</span>
+              )}
+            </div>
+          </div>
+
+          {profile.alerts.length > 0 && (
+            <div>
+              <div className="micro-section-title">Wykryte niedobory / nadmiary</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {profile.alerts.slice(0, 8).map((a) => (
+                  <div key={`${a.window}-${a.key}`} className={`alert-box ${a.kind === 'excess' ? 'danger' : ''}`}>
+                    <strong>{a.label} ({a.window}d)</strong>: średnio {a.averagePerDay} ({a.percent}% normy {a.reference})
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {profile.recurringStoreProducts.length > 0 && (
+            <div>
+              <div className="micro-section-title">Powtarzalne produkty ze sklepów (30 dni)</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {profile.recurringStoreProducts.slice(0, 8).map((r) => (
+                  <div key={r.product_id} className="stat-card" style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <strong style={{ fontSize: 13 }}>{r.name}</strong>
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{r.store}</div>
+                    </div>
+                    <span className="badge">{r.count30d}× ({r.perWeek}/tydz.)</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {profile.topProducts.length > 0 && (
+            <div>
+              <div className="micro-section-title">Zapamiętane preferencje i porcje</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {profile.topProducts.slice(0, 6).map((p) => (
+                  <div key={p.product_id} className="stat-card" style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: 13, fontWeight: 600 }}>{p.name}</span>
+                    <span className="badge">{Math.round(p.preferredGrams)}g · {p.count}×</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* ------------------------------------------------------------------ */
+/* 5. Settings, Google Drive GIS & Diagnostics Sheet                   */
+/* ------------------------------------------------------------------ */
+
+export const SettingsSheet: React.FC<{
+  authState: AuthState;
+  syncStatus: SyncStatus;
+  settings: AppSettings;
+  userProfile: UserProfile;
+  catalog: CatalogRepository;
+  onClose: () => void;
+  onSaveClientId: (clientId: string) => Promise<void>;
+  onGoogleSignIn: () => void;
+  onGoogleSignOut: () => void;
+  onSyncNow: () => Promise<void>;
+  onCreateBackup: () => Promise<void>;
+  onExportJson: () => Promise<void>;
+  onImportInboxJson: (jsonText: string) => Promise<{ imported: number; resolvedCount: number }>;
+  onSaveTargets: (targets: UserProfile['targets']) => Promise<void>;
+}> = ({
+  authState,
+  syncStatus,
+  settings,
+  userProfile,
+  catalog,
+  onClose,
+  onSaveClientId,
+  onGoogleSignIn,
+  onGoogleSignOut,
+  onSyncNow,
+  onCreateBackup,
+  onExportJson,
+  onImportInboxJson,
+  onSaveTargets,
+}) => {
+  const [clientId, setClientId] = useState(settings.googleClientId || authState.clientId || '');
+  const [targets, setTargets] = useState(userProfile.targets);
+  const [inboxJson, setInboxJson] = useState('');
+  const [inboxMsg, setInboxMsg] = useState<string | null>(null);
+  const [memStats, setMemStats] = useState<CatalogMemoryStats | null>(null);
+  const [manifestTotal, setManifestTotal] = useState<number | null>(null);
+
+  useEffect(() => {
+    void catalog.getMemoryStats().then(setMemStats);
+    void catalog.getManifest().then((m) => setManifestTotal(m.totalProducts)).catch(() => {});
+  }, [catalog]);
+
+  const handleImportInbox = async () => {
+    setInboxMsg(null);
+    try {
+      const res = await onImportInboxJson(inboxJson);
+      setInboxMsg(`Zaimportowano ${res.imported} pozycji (dopasowano ${res.resolvedCount} do katalogu).`);
+      setInboxJson('');
+    } catch (err) {
+      setInboxMsg(`Błąd JSON: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  return (
+    <div className="sheet-backdrop" onClick={onClose} data-testid="settings-sheet">
+      <div className="sheet" onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-header">
+          <h2 className="sheet-title">Google Drive i Ustawienia</h2>
+          <button type="button" className="icon-btn icon-btn-sm" aria-label="Zamknij" onClick={onClose}>
+            <CloseIcon />
+          </button>
+        </div>
+
+        <div className="sheet-body">
+          {/* Google Drive GIS section */}
+          <div className="stat-card" style={{ gap: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <strong>Google Drive (100% Client-Side)</strong>
+              <span className="badge">{authState.status}</span>
+            </div>
+            <p style={{ margin: 0, fontSize: 12, color: 'var(--text-muted)' }}>
+              Dane zapisują się w folderze <code>/PersonalEcosystem/</code> na Twoim prywatnym Dysku Google. Token wygasa i żyje wyłącznie w pamięci RAM. Zobacz <code>GOOGLE_DRIVE_SETUP.md</code>.
+            </p>
+            <div className="field">
+              <label htmlFor="google-client-id">Google OAuth Client ID (Web)</label>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <input
+                  id="google-client-id"
+                  className="input"
+                  placeholder="xxxxx.apps.googleusercontent.com"
+                  value={clientId}
+                  onChange={(e) => setClientId(e.target.value)}
+                  data-testid="input-client-id"
+                />
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => void onSaveClientId(clientId)}
+                  data-testid="btn-save-client-id"
+                >
+                  Zapisz
+                </button>
+              </div>
+            </div>
+
+            {authState.errorMessage && <div className="alert-box danger">{authState.errorMessage}</div>}
+            {syncStatus.lastError && <div className="alert-box danger">{syncStatus.lastError}</div>}
+
+            {authState.status !== 'signed_in' ? (
+              <button
+                type="button"
+                className="gsi-material-button"
+                onClick={onGoogleSignIn}
+                data-testid="btn-google-signin"
+              >
+                <GoogleLogoIcon />
+                Połącz z Google Drive
+              </button>
+            ) : (
+              <div className="grid-2">
+                <button type="button" className="btn btn-primary btn-sm" style={{ width: '100%' }} onClick={() => void onSyncNow()} data-testid="btn-sync-now">
+                  Synchronizuj teraz
+                </button>
+                <button type="button" className="btn btn-secondary btn-sm" style={{ width: '100%' }} onClick={onGoogleSignOut}>
+                  Wyloguj
+                </button>
+              </div>
+            )}
+
+            <div className="grid-2">
+              <button type="button" className="btn btn-secondary btn-sm" style={{ width: '100%' }} onClick={() => void onCreateBackup()} disabled={authState.status !== 'signed_in'}>
+                Backup na Drive
+              </button>
+              <button type="button" className="btn btn-secondary btn-sm" style={{ width: '100%' }} onClick={() => void onExportJson()}>
+                Eksportuj JSON
+              </button>
+            </div>
+
+            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              Kolejka offline: <strong>{syncStatus.pendingCount}</strong> · Ostatni sync:{' '}
+              {syncStatus.lastSyncedAtMs ? new Date(syncStatus.lastSyncedAtMs).toLocaleTimeString('pl-PL') : 'brak'}
+            </div>
+          </div>
+
+          {/* IntegrationInbox manual import */}
+          <div className="stat-card" style={{ gap: 8 }}>
+            <strong>IntegrationInbox („Co masz w lodówce”)</strong>
+            <p style={{ margin: 0, fontSize: 12, color: 'var(--text-muted)' }}>
+              Automatycznie wczytuje <code>/PersonalEcosystem/IntegrationInbox/recent-purchases.json</code> z przyszłej aplikacji zakupowej lub wklej paczkę JSON ręcznie:
+            </p>
+            <textarea
+              className="textarea"
+              placeholder='{"schemaVersion":"1.0.0","kind":"shopping-app/purchases","batch_id":"b1","producer":"shopping-app","createdAtMs":1766900000000,"items":[...]}'
+              value={inboxJson}
+              onChange={(e) => setInboxJson(e.target.value)}
+              data-testid="inbox-json-input"
+            />
+            {inboxMsg && <div className="alert-box success">{inboxMsg}</div>}
+            <button type="button" className="btn btn-secondary btn-sm" disabled={!inboxJson.trim()} onClick={handleImportInbox} data-testid="btn-import-inbox">
+              Importuj zakupy do lodówki
+            </button>
+          </div>
+
+          {/* Daily targets */}
+          <div className="stat-card" style={{ gap: 8 }}>
+            <strong>Cele dzienne</strong>
+            <div className="grid-2">
+              <div className="field">
+                <label>Kalorie (kcal)</label>
+                <input className="input" inputMode="numeric" value={targets.kcal} onChange={(e) => setTargets({ ...targets, kcal: Number(e.target.value) || 0 })} />
+              </div>
+              <div className="field">
+                <label>Białko (g)</label>
+                <input className="input" inputMode="numeric" value={targets.protein_g} onChange={(e) => setTargets({ ...targets, protein_g: Number(e.target.value) || 0 })} />
+              </div>
+              <div className="field">
+                <label>Węglowodany (g)</label>
+                <input className="input" inputMode="numeric" value={targets.carbs_g} onChange={(e) => setTargets({ ...targets, carbs_g: Number(e.target.value) || 0 })} />
+              </div>
+              <div className="field">
+                <label>Tłuszcze (g)</label>
+                <input className="input" inputMode="numeric" value={targets.fat_g} onChange={(e) => setTargets({ ...targets, fat_g: Number(e.target.value) || 0 })} />
+              </div>
+              <div className="field">
+                <label>Woda (ml)</label>
+                <input className="input" inputMode="numeric" value={targets.water_ml} onChange={(e) => setTargets({ ...targets, water_ml: Number(e.target.value) || 0 })} />
+              </div>
+              <div className="field">
+                <label>Limit kofeiny (mg)</label>
+                <input className="input" inputMode="numeric" value={targets.caffeine_max_mg} onChange={(e) => setTargets({ ...targets, caffeine_max_mg: Number(e.target.value) || 0 })} />
+              </div>
+            </div>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => void onSaveTargets(targets)}>
+              Zapisz cele
+            </button>
+          </div>
+
+          {/* iOS Safari RAM & Sharded Catalog Diagnostics */}
+          {memStats && (
+            <div className="stat-card" style={{ fontSize: 12, color: 'var(--text-muted)' }} data-testid="memory-diagnostics">
+              <strong style={{ color: 'var(--text)' }}>Diagnostyka RAM & Shardingu (iPhone Safari)</strong>
+              <span>Produkty w katalogu: <strong>{manifestTotal?.toLocaleString('pl-PL') ?? '—'}</strong></span>
+              <span>
+                RAM (LRU): <strong>{(memStats.inMemoryBytes / 1024).toFixed(0)} KB</strong> / {(memStats.maxRamBytes / 1024 / 1024).toFixed(0)} MB
+                {' '}(search: {memStats.inMemoryShards.search}, details: {memStats.inMemoryShards.details}, ean: {memStats.inMemoryShards.ean})
+              </span>
+              <span>
+                IndexedDB cache: <strong>{(memStats.idbShardBytes / 1024).toFixed(0)} KB</strong> / {(memStats.maxIdbBytes / 1024 / 1024).toFixed(0)} MB ({memStats.idbShardCount} shardów)
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

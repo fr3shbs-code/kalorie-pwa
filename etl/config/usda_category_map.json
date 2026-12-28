@@ -1,0 +1,775 @@
+{
+  "schemaVersion": "1.0.0",
+  "usda_to_canonical": {
+    "Beef Products": { "category": "beef", "cooking_category": "beef_roast" },
+    "Poultry Products": { "category": "poultry", "cooking_category": "poultry_breast" },
+    "Pork Products": { "category": "pork", "cooking_category": "pork_loin" },
+    "Lamb, Veal, and Game Products": { "category": "beef", "cooking_category": "beef_roast" },
+    "Finfish and Shellfish Products": { "category": "fish", "cooking_category": "fish_lean" },
+    "Sausages and Luncheon Meats": { "category": "meat_processed", "cooking_category": "non_cookable" },
+    "Dairy and Egg Products": { "category": "dairy", "cooking_category": "non_cookable" },
+    "Baked Products": { "category": "bakery", "cooking_category": "non_cookable" },
+    "Cereal Grains and Pasta": { "category": "grains_rice_pasta", "cooking_category": "pasta" },
+    "Breakfast Cereals": { "category": "grains_rice_pasta", "cooking_category": "non_cookable" },
+    "Vegetables and Vegetable Products": { "category": "vegetables", "cooking_category": "veg_firm" },
+    "Fruits and Fruit Juices": { "category": "fruits", "cooking_category": "non_cookable" },
+    "Legumes and Legume Products": { "category": "legumes_nuts", "cooking_category": "non_cookable" },
+    "Nut and Seed Products": { "category": "legumes_nuts", "cooking_category": "non_cookable" },
+    "Fats and Oils": { "category": "fats_oils", "cooking_category": "non_cookable" },
+    "Meals, Entrees, and Side Dishes": { "category": "ready_meals", "cooking_category": "non_cookable" },
+    "Fast Foods": { "category": "ready_meals", "cooking_category": "non_cookable" },
+    "Restaurant Foods": { "category": "ready_meals", "cooking_category": "non_cookable" },
+    "Baby Foods": { "category": "ready_meals", "cooking_category": "non_cookable" },
+    "Snacks": { "category": "sweets_snacks", "cooking_category": "non_cookable" },
+    "Sweets": { "category": "sweets_snacks", "cooking_category": "non_cookable" },
+    "Beverages": { "category": "beverages", "cooking_category": "non_cookable" },
+    "Soups, Sauces, and Gravies": { "category": "condiments", "cooking_category": "non_cookable" },
+    "Spices and Herbs": { "category": "condiments", "cooking_category": "non_cookable" },
+    "American Indian/Alaska Native Foods": { "category": "other", "cooking_category": "non_cookable" }
+  },
+  "canonical_to_default_usda": {
+    "beef": "Beef Products",
+    "poultry": "Poultry Products",
+    "pork": "Pork Products",
+    "fish": "Finfish and Shellfish Products",
+    "meat_processed": "Sausages and Luncheon Meats",
+    "dairy": "Dairy and Egg Products",
+    "eggs": "Dairy and Egg Products",
+    "bakery": "Baked Products",
+    "grains_rice_pasta": "Cereal Grains and Pasta",
+    "potatoes": "Vegetables and Vegetable Products",
+    "vegetables": "Vegetables and Vegetable Products",
+    "fruits": "Fruits and Fruit Juices",
+    "legumes_nuts": "Legumes and Legume Products",
+    "fats_oils": "Fats and Oils",
+    "ready_meals": "Meals, Entrees, and Side Dishes",
+    "sweets_snacks": "Sweets",
+    "beverages": "Beverages",
+    "condiments": "Soups, Sauces, and Gravies",
+    "other": "Meals, Entrees, and Side Dishes"
+  },
+  "off_category_prefixes": [
+    {
+      "patterns": ["en:sausages", "en:hams", "en:cured-meats", "en:cold-cuts", "en:pates", "en:kabanos", "en:frankfurters", "en:bacons", "en:salamis", "pl:wedliny", "pl:kielbasy", "pl:parowki", "pl:szynki", "pl:pasztety", "pl:boczek", "pl:kabanosy"],
+      "category": "meat_processed",
+      "cooking_category": "non_cookable",
+      "usda_category": "Sausages and Luncheon Meats",
+      "cookable_if_raw": false
+    },
+    {
+      "patterns": ["en:beef", "en:steaks", "en:veal", "pl:wolowina", "pl:steki", "pl:rostbef", "pl:poledwica-wolowa"],
+      "category": "beef",
+      "cooking_category": "beef_steak",
+      "usda_category": "Beef Products",
+      "cookable_if_raw": true
+    },
+    {
+      "patterns": ["en:turkey", "pl:indyk"],
+      "category": "poultry",
+      "cooking_category": "turkey_breast",
+      "usda_category": "Poultry Products",
+      "cookable_if_raw": true
+    },
+    {
+      "patterns": ["en:chicken", "en:poultries", "en:duck", "pl:drob", "pl:kurczak"],
+      "category": "poultry",
+      "cooking_category": "poultry_breast",
+      "usda_category": "Poultry Products",
+      "cookable_if_raw": true
+    },
+    {
+      "patterns": ["en:pork", "pl:wieprzowina", "pl:schab", "pl:karkowka"],
+      "category": "pork",
+      "cooking_category": "pork_loin",
+      "usda_category": "Pork Products",
+      "cookable_if_raw": true
+    },
+    {
+      "patterns": ["en:salmons", "en:mackerels", "en:herrings", "en:trouts", "en:sardines", "pl:losos", "pl:makrela", "pl:sledz"],
+      "category": "fish",
+      "cooking_category": "fish_fatty",
+      "usda_category": "Finfish and Shellfish Products",
+      "cookable_if_raw": true
+    },
+    {
+      "patterns": ["en:fishes", "en:seafood", "en:cods", "en:tunas", "en:shrimps", "pl:ryby", "pl:dorsz", "pl:tunczyk"],
+      "category": "fish",
+      "cooking_category": "fish_lean",
+      "usda_category": "Finfish and Shellfish Products",
+      "cookable_if_raw": true
+    },
+    {
+      "patterns": ["en:eggs", "pl:jaja", "pl:jajka"],
+      "category": "eggs",
+      "cooking_category": "eggs",
+      "usda_category": "Dairy and Egg Products",
+      "cookable_if_raw": true
+    },
+    {
+      "patterns": ["en:butter", "en:margarines", "en:olive-oils", "en:vegetable-oils", "en:rapeseed-oils", "en:animal-fats", "en:lards", "en:fats", "en:oils", "pl:maslo", "pl:oleje", "pl:oliwa", "pl:smalec", "pl:tluszcze"],
+      "category": "fats_oils",
+      "cooking_category": "non_cookable",
+      "usda_category": "Fats and Oils",
+      "cookable_if_raw": false
+    },
+    {
+      "patterns": ["en:dairies", "en:milks", "en:yogurts", "en:cheeses", "en:cottage-cheeses", "en:quarks", "en:kefir", "en:creams", "en:skyr", "en:fermented-milk", "pl:nabial", "pl:mleko", "pl:jogurty", "pl:sery", "pl:twarogi", "pl:smietana"],
+      "category": "dairy",
+      "cooking_category": "non_cookable",
+      "usda_category": "Dairy and Egg Products",
+      "cookable_if_raw": false
+    },
+    {
+      "patterns": ["en:breads", "en:pastries", "en:viennoiseries", "en:rolls", "en:buns", "en:croissants", "en:baguettes", "en:toast", "pl:pieczywo", "pl:chleby", "pl:bulki", "pl:drozdzowki", "pl:wypieki"],
+      "category": "bakery",
+      "cooking_category": "non_cookable",
+      "usda_category": "Baked Products",
+      "cookable_if_raw": false
+    },
+    {
+      "patterns": ["en:rices", "pl:ryz"],
+      "category": "grains_rice_pasta",
+      "cooking_category": "rice_white",
+      "usda_category": "Cereal Grains and Pasta",
+      "cookable_if_raw": true
+    },
+    {
+      "patterns": ["en:pastas", "en:noodles", "pl:makarony"],
+      "category": "grains_rice_pasta",
+      "cooking_category": "pasta",
+      "usda_category": "Cereal Grains and Pasta",
+      "cookable_if_raw": true
+    },
+    {
+      "patterns": ["en:oats", "en:oat-flakes", "en:porridges", "pl:platki-owsiane", "pl:owsianka"],
+      "category": "grains_rice_pasta",
+      "cooking_category": "oats",
+      "usda_category": "Breakfast Cereals",
+      "cookable_if_raw": true
+    },
+    {
+      "patterns": ["en:breakfast-cereals", "en:mueslis", "en:granolas", "pl:platki-sniadaniowe", "pl:musli"],
+      "category": "grains_rice_pasta",
+      "cooking_category": "non_cookable",
+      "usda_category": "Breakfast Cereals",
+      "cookable_if_raw": false
+    },
+    {
+      "patterns": ["en:buckwheat", "en:barley", "en:millet", "en:groats", "en:cereals-and-their-products", "en:flours", "pl:kasze", "pl:maki"],
+      "category": "grains_rice_pasta",
+      "cooking_category": "groats_buckwheat",
+      "usda_category": "Cereal Grains and Pasta",
+      "cookable_if_raw": true
+    },
+    {
+      "patterns": ["en:potatoes", "en:french-fries", "pl:ziemniaki", "pl:frytki"],
+      "category": "potatoes",
+      "cooking_category": "potato",
+      "usda_category": "Vegetables and Vegetable Products",
+      "cookable_if_raw": true
+    },
+    {
+      "patterns": ["en:spinach", "en:kale", "en:lettuces", "en:leaf-vegetables", "pl:szpinak", "pl:salaty"],
+      "category": "vegetables",
+      "cooking_category": "veg_leafy",
+      "usda_category": "Vegetables and Vegetable Products",
+      "cookable_if_raw": true
+    },
+    {
+      "patterns": ["en:vegetables", "en:mushrooms", "en:tomatoes", "en:carrots", "en:cucumbers", "en:peppers", "pl:warzywa", "pl:grzyby"],
+      "category": "vegetables",
+      "cooking_category": "veg_firm",
+      "usda_category": "Vegetables and Vegetable Products",
+      "cookable_if_raw": true
+    },
+    {
+      "patterns": ["en:fruits", "en:berries", "en:apples", "en:bananas", "en:citrus", "pl:owoce"],
+      "category": "fruits",
+      "cooking_category": "non_cookable",
+      "usda_category": "Fruits and Fruit Juices",
+      "cookable_if_raw": false
+    },
+    {
+      "patterns": ["en:nuts", "en:seeds", "en:nut-butters", "en:peanut-butters", "pl:orzechy", "pl:nasiona", "pl:pestki"],
+      "category": "legumes_nuts",
+      "cooking_category": "non_cookable",
+      "usda_category": "Nut and Seed Products",
+      "cookable_if_raw": false
+    },
+    {
+      "patterns": ["en:legumes", "en:beans", "en:lentils", "en:chickpeas", "en:tofu", "en:soy", "pl:rosliny-straczkowe", "pl:fasola", "pl:soczewica", "pl:ciecierzyca"],
+      "category": "legumes_nuts",
+      "cooking_category": "non_cookable",
+      "usda_category": "Legumes and Legume Products",
+      "cookable_if_raw": false
+    },
+    {
+      "patterns": ["en:meals", "en:prepared-meals", "en:pizzas", "en:sandwiches", "en:soups", "en:pierogi", "en:dumplings", "en:salads", "pl:dania-gotowe", "pl:kanapki", "pl:zupy", "pl:pierogi", "pl:salatki"],
+      "category": "ready_meals",
+      "cooking_category": "non_cookable",
+      "usda_category": "Meals, Entrees, and Side Dishes",
+      "cookable_if_raw": false
+    },
+    {
+      "patterns": ["en:salty-snacks", "en:chips", "en:crisps", "en:popcorn", "en:crackers", "pl:chipsy", "pl:przekaski"],
+      "category": "sweets_snacks",
+      "cooking_category": "non_cookable",
+      "usda_category": "Snacks",
+      "cookable_if_raw": false
+    },
+    {
+      "patterns": ["en:chocolates", "en:candies", "en:biscuits", "en:cookies", "en:cakes", "en:ice-creams", "en:sweet-snacks", "en:bars", "en:protein-bars", "en:desserts", "en:jams", "en:honeys", "en:confectioneries", "pl:slodycze", "pl:czekolady", "pl:ciastka", "pl:batony", "pl:lody"],
+      "category": "sweets_snacks",
+      "cooking_category": "non_cookable",
+      "usda_category": "Sweets",
+      "cookable_if_raw": false
+    },
+    {
+      "patterns": ["en:beverages", "en:waters", "en:juices", "en:sodas", "en:teas", "en:coffees", "en:energy-drinks", "en:beers", "en:wines", "en:alcoholic-beverages", "en:drinks", "pl:napoje", "pl:wody", "pl:soki", "pl:kawy", "pl:herbaty", "pl:piwa"],
+      "category": "beverages",
+      "cooking_category": "non_cookable",
+      "usda_category": "Beverages",
+      "cookable_if_raw": false
+    },
+    {
+      "patterns": ["en:spices", "en:herbs", "en:seasonings", "en:salts", "pl:przyprawy"],
+      "category": "condiments",
+      "cooking_category": "non_cookable",
+      "usda_category": "Spices and Herbs",
+      "cookable_if_raw": false
+    },
+    {
+      "patterns": ["en:sauces", "en:condiments", "en:ketchup", "en:mayonnaises", "en:mustards", "en:vinegars", "en:dressings", "pl:sosy", "pl:majonezy", "pl:musztardy"],
+      "category": "condiments",
+      "cooking_category": "non_cookable",
+      "usda_category": "Soups, Sauces, and Gravies",
+      "cookable_if_raw": false
+    }
+  ],
+  "polish_staple_aliases": [
+    {
+      "fdcId": 174002,
+      "pl_name": "Rostbef wołowy (stek, surowy)",
+      "pl_aliases": ["stek rostbef", "rostbef", "rostbef wolowy", "stek z rostbefu", "stek wolowy", "wolowina rostbef"],
+      "category": "beef",
+      "cooking_category": "beef_steak",
+      "is_raw_cookable": true,
+      "polish_portions": [
+        { "label": "1 stek (250g)", "grams": 250, "unit": "g", "isDefault": true },
+        { "label": "1 porcja (200g)", "grams": 200, "unit": "g" }
+      ]
+    },
+    {
+      "fdcId": 171767,
+      "pl_name": "Polędwica wołowa (stek, surowa)",
+      "pl_aliases": ["poledwica wolowa", "stek z poledwicy", "filet mignon", "stek wolowy"],
+      "category": "beef",
+      "cooking_category": "beef_steak",
+      "is_raw_cookable": true,
+      "polish_portions": [
+        { "label": "1 stek (200g)", "grams": 200, "unit": "g", "isDefault": true }
+      ]
+    },
+    {
+      "fdcId": 173057,
+      "pl_name": "Antrykot wołowy (stek, surowy)",
+      "pl_aliases": ["antrykot", "stek antrykot", "ribeye", "rib eye", "stek wolowy"],
+      "category": "beef",
+      "cooking_category": "beef_steak",
+      "is_raw_cookable": true,
+      "polish_portions": [
+        { "label": "1 stek (250g)", "grams": 250, "unit": "g", "isDefault": true }
+      ]
+    },
+    {
+      "fdcId": 174030,
+      "pl_name": "Wołowina mielona chuda 10% tłuszczu (surowa)",
+      "pl_aliases": ["mieso mielone wolowe", "wolowina mielona", "tatar wolowy", "burger wolowy"],
+      "category": "beef",
+      "cooking_category": "beef_ground_lean",
+      "is_raw_cookable": true,
+      "polish_portions": [
+        { "label": "1 kotlet / burger (150g)", "grams": 150, "unit": "g", "isDefault": true },
+        { "label": "1 opakowanie (400g)", "grams": 400, "unit": "g" }
+      ]
+    },
+    {
+      "fdcId": 171077,
+      "pl_name": "Pierś z kurczaka (surowa, bez skóry)",
+      "pl_aliases": ["piers kurczaka", "piers z kurczaka", "filet z kurczaka", "kurczak piers", "cycek z kurczaka", "cycki z kurczaka", "drob filet"],
+      "category": "poultry",
+      "cooking_category": "poultry_breast",
+      "is_raw_cookable": true,
+      "polish_portions": [
+        { "label": "1 filet pojedynczy (200g)", "grams": 200, "unit": "g", "isDefault": true },
+        { "label": "1 pierś podwójna (450g)", "grams": 450, "unit": "g" }
+      ]
+    },
+    {
+      "fdcId": 172378,
+      "pl_name": "Ćwiartka z kurczaka (surowa, ze skórą)",
+      "pl_aliases": ["cwiartka z kurczaka", "cwiartka kurczaka", "noga z kurczaka", "kurczak cwiartka"],
+      "category": "poultry",
+      "cooking_category": "poultry_thigh_quarter",
+      "is_raw_cookable": true,
+      "polish_portions": [
+        { "label": "1 ćwiartka (300g)", "grams": 300, "unit": "g", "isDefault": true },
+        { "label": "1 duża ćwiartka (350g)", "grams": 350, "unit": "g" }
+      ]
+    },
+    {
+      "fdcId": 172385,
+      "pl_name": "Udo z kurczaka (surowe, ze skórą)",
+      "pl_aliases": ["udo z kurczaka", "udko z kurczaka", "udka z kurczaka", "kurczak udo"],
+      "category": "poultry",
+      "cooking_category": "poultry_thigh_quarter",
+      "is_raw_cookable": true,
+      "polish_portions": [
+        { "label": "1 udo (160g)", "grams": 160, "unit": "g", "isDefault": true }
+      ]
+    },
+    {
+      "fdcId": 172373,
+      "pl_name": "Podudzie z kurczaka / pałka (surowe, ze skórą)",
+      "pl_aliases": ["podudzie z kurczaka", "palka z kurczaka", "palki z kurczaka"],
+      "category": "poultry",
+      "cooking_category": "poultry_thigh_quarter",
+      "is_raw_cookable": true,
+      "polish_portions": [
+        { "label": "1 pałka (115g)", "grams": 115, "unit": "g", "isDefault": true }
+      ]
+    },
+    {
+      "fdcId": 174515,
+      "pl_name": "Pierś z indyka (surowa, bez skóry)",
+      "pl_aliases": ["piers z indyka", "filet z indyka", "indyk piers"],
+      "category": "poultry",
+      "cooking_category": "turkey_breast",
+      "is_raw_cookable": true,
+      "polish_portions": [
+        { "label": "1 porcja (200g)", "grams": 200, "unit": "g", "isDefault": true }
+      ]
+    },
+    {
+      "fdcId": 168263,
+      "pl_name": "Schab wieprzowy (surowy, bez kości)",
+      "pl_aliases": ["schab", "schab wieprzowy", "kotlet schabowy surowy", "schabowy", "wieprzowina schab"],
+      "category": "pork",
+      "cooking_category": "pork_loin",
+      "is_raw_cookable": true,
+      "polish_portions": [
+        { "label": "1 kotlet / plaster (150g)", "grams": 150, "unit": "g", "isDefault": true }
+      ]
+    },
+    {
+      "fdcId": 168249,
+      "pl_name": "Polędwiczka wieprzowa (surowa)",
+      "pl_aliases": ["poledwiczka wieprzowa", "poledwiczki wieprzowe", "wieprzowina poledwiczka"],
+      "category": "pork",
+      "cooking_category": "pork_tenderloin",
+      "is_raw_cookable": true,
+      "polish_portions": [
+        { "label": "1 porcja (200g)", "grams": 200, "unit": "g", "isDefault": true },
+        { "label": "1 cała polędwiczka (450g)", "grams": 450, "unit": "g" }
+      ]
+    },
+    {
+      "fdcId": 167849,
+      "pl_name": "Karkówka wieprzowa (surowa)",
+      "pl_aliases": ["karkowka", "karkowka wieprzowa", "karkowka na grilla", "wieprzowina karkowka"],
+      "category": "pork",
+      "cooking_category": "pork_shoulder",
+      "is_raw_cookable": true,
+      "polish_portions": [
+        { "label": "1 plaster (180g)", "grams": 180, "unit": "g", "isDefault": true }
+      ]
+    },
+    {
+      "fdcId": 175167,
+      "pl_name": "Łosoś atlantycki (surowy, filet)",
+      "pl_aliases": ["losos", "losos atlantycki", "losos swiezy", "filet z lososia", "ryba losos"],
+      "category": "fish",
+      "cooking_category": "fish_fatty",
+      "is_raw_cookable": true,
+      "polish_portions": [
+        { "label": "1 dzwonko / filet (150g)", "grams": 150, "unit": "g", "isDefault": true }
+      ]
+    },
+    {
+      "fdcId": 171955,
+      "pl_name": "Dorsz atlantycki (surowy, filet)",
+      "pl_aliases": ["dorsz", "dorsz atlantycki", "filet z dorsza", "ryba dorsz", "poledwica z dorsza"],
+      "category": "fish",
+      "cooking_category": "fish_lean",
+      "is_raw_cookable": true,
+      "polish_portions": [
+        { "label": "1 filet (150g)", "grams": 150, "unit": "g", "isDefault": true }
+      ]
+    },
+    {
+      "fdcId": 170026,
+      "pl_name": "Ziemniaki (surowe)",
+      "pl_aliases": ["ziemniaki", "ziemniak", "kartofle", "pyry", "ziemniory", "frytki z ziemniakow"],
+      "category": "potatoes",
+      "cooking_category": "potato",
+      "is_raw_cookable": true,
+      "polish_portions": [
+        { "label": "1 średni ziemniak (150g)", "grams": 150, "unit": "g", "isDefault": true },
+        { "label": "1 porcja (250g)", "grams": 250, "unit": "g" }
+      ]
+    },
+    {
+      "fdcId": 169756,
+      "pl_name": "Ryż biały długoziarnisty (suchy)",
+      "pl_aliases": ["ryz bialy", "ryz", "ryz dlugoziarnisty", "woreczek ryzu"],
+      "category": "grains_rice_pasta",
+      "cooking_category": "rice_white",
+      "is_raw_cookable": true,
+      "polish_portions": [
+        { "label": "1 woreczek (100g)", "grams": 100, "unit": "g", "isDefault": true },
+        { "label": "0.5 woreczka (50g)", "grams": 50, "unit": "g" }
+      ]
+    },
+    {
+      "fdcId": 169703,
+      "pl_name": "Ryż brązowy (suchy)",
+      "pl_aliases": ["ryz brazowy", "ryz pelnoziarnisty", "ryz naturalny"],
+      "category": "grains_rice_pasta",
+      "cooking_category": "rice_brown",
+      "is_raw_cookable": true,
+      "polish_portions": [
+        { "label": "1 woreczek (100g)", "grams": 100, "unit": "g", "isDefault": true },
+        { "label": "1 porcja (70g)", "grams": 70, "unit": "g" }
+      ]
+    },
+    {
+      "fdcId": 168927,
+      "pl_name": "Makaron pszenny (suchy)",
+      "pl_aliases": ["makaron", "makaron pszenny", "makaron spaghetti", "makaron penne", "makaron swiderki"],
+      "category": "grains_rice_pasta",
+      "cooking_category": "pasta",
+      "is_raw_cookable": true,
+      "polish_portions": [
+        { "label": "1 porcja sucha (80g)", "grams": 80, "unit": "g", "isDefault": true },
+        { "label": "1 duża porcja (100g)", "grams": 100, "unit": "g" }
+      ]
+    },
+    {
+      "fdcId": 169738,
+      "pl_name": "Makaron pełnoziarnisty (suchy)",
+      "pl_aliases": ["makaron pelnoziarnisty", "makaron razowy", "makaron ciemny"],
+      "category": "grains_rice_pasta",
+      "cooking_category": "pasta",
+      "is_raw_cookable": true,
+      "polish_portions": [
+        { "label": "1 porcja sucha (80g)", "grams": 80, "unit": "g", "isDefault": true }
+      ]
+    },
+    {
+      "fdcId": 170685,
+      "pl_name": "Kasza gryczana prażona (sucha)",
+      "pl_aliases": ["kasza gryczana", "gryczana", "kasza gryczana prazona", "woreczek kaszy gryczanej"],
+      "category": "grains_rice_pasta",
+      "cooking_category": "groats_buckwheat",
+      "is_raw_cookable": true,
+      "polish_portions": [
+        { "label": "1 woreczek (100g)", "grams": 100, "unit": "g", "isDefault": true },
+        { "label": "0.5 woreczka (50g)", "grams": 50, "unit": "g" }
+      ]
+    },
+    {
+      "fdcId": 170284,
+      "pl_name": "Kasza jęczmienna / pęczak (sucha)",
+      "pl_aliases": ["kasza jeczmienna", "peczak", "kasza perlowa", "kasza wiejska"],
+      "category": "grains_rice_pasta",
+      "cooking_category": "groats_barley",
+      "is_raw_cookable": true,
+      "polish_portions": [
+        { "label": "1 woreczek (100g)", "grams": 100, "unit": "g", "isDefault": true },
+        { "label": "1 porcja (60g)", "grams": 60, "unit": "g" }
+      ]
+    },
+    {
+      "fdcId": 169702,
+      "pl_name": "Kasza jaglana (sucha)",
+      "pl_aliases": ["kasza jaglana", "jaglana", "jaglanka"],
+      "category": "grains_rice_pasta",
+      "cooking_category": "groats_millet",
+      "is_raw_cookable": true,
+      "polish_portions": [
+        { "label": "1 woreczek (100g)", "grams": 100, "unit": "g", "isDefault": true },
+        { "label": "1 porcja (60g)", "grams": 60, "unit": "g" }
+      ]
+    },
+    {
+      "fdcId": 173904,
+      "pl_name": "Płatki owsiane (suche)",
+      "pl_aliases": ["platki owsiane", "owsianka", "platki owsiane gorskie", "platki owsiane blyskawiczne"],
+      "category": "grains_rice_pasta",
+      "cooking_category": "oats",
+      "is_raw_cookable": true,
+      "polish_portions": [
+        { "label": "1 porcja (50g)", "grams": 50, "unit": "g", "isDefault": true },
+        { "label": "1 szklanka (90g)", "grams": 90, "unit": "g" },
+        { "label": "1 łyżka (10g)", "grams": 10, "unit": "g" }
+      ]
+    },
+    {
+      "fdcId": 171287,
+      "pl_name": "Jajko kurze (całe, surowe)",
+      "pl_aliases": ["jajko", "jajka", "jaja", "jajco", "jajko kurze", "jajecznica baza"],
+      "category": "eggs",
+      "cooking_category": "eggs",
+      "is_raw_cookable": true,
+      "polish_portions": [
+        { "label": "1 sztuka M (50g)", "grams": 50, "unit": "g", "isDefault": true },
+        { "label": "1 sztuka L (60g)", "grams": 60, "unit": "g" }
+      ]
+    },
+    {
+      "fdcId": 173430,
+      "pl_name": "Masło 82% (ekstra)",
+      "pl_aliases": ["maslo", "maslo ekstra", "maslo 82", "maslo niesolone"],
+      "category": "fats_oils",
+      "cooking_category": "non_cookable",
+      "is_raw_cookable": false,
+      "polish_portions": [
+        { "label": "1 łyżeczka (5g)", "grams": 5, "unit": "g", "isDefault": true },
+        { "label": "1 łyżka (10g)", "grams": 10, "unit": "g" },
+        { "label": "1 kostka (200g)", "grams": 200, "unit": "g" }
+      ]
+    },
+    {
+      "fdcId": 171413,
+      "pl_name": "Oliwa z oliwek",
+      "pl_aliases": ["oliwa", "oliwa z oliwek", "oliwa extra virgin"],
+      "category": "fats_oils",
+      "cooking_category": "non_cookable",
+      "is_raw_cookable": false,
+      "polish_portions": [
+        { "label": "1 łyżka (10g)", "grams": 10, "unit": "g", "isDefault": true },
+        { "label": "1 łyżeczka (5g)", "grams": 5, "unit": "g" }
+      ]
+    },
+    {
+      "fdcId": 172336,
+      "pl_name": "Olej rzepakowy",
+      "pl_aliases": ["olej rzepakowy", "olej", "olej roslinny", "olej do smazenia"],
+      "category": "fats_oils",
+      "cooking_category": "non_cookable",
+      "is_raw_cookable": false,
+      "polish_portions": [
+        { "label": "1 łyżka (10g)", "grams": 10, "unit": "g", "isDefault": true },
+        { "label": "1 łyżeczka (5g)", "grams": 5, "unit": "g" }
+      ]
+    },
+    {
+      "fdcId": 171401,
+      "pl_name": "Smalec wieprzowy",
+      "pl_aliases": ["smalec", "smalec wieprzowy"],
+      "category": "fats_oils",
+      "cooking_category": "non_cookable",
+      "is_raw_cookable": false,
+      "polish_portions": [
+        { "label": "1 łyżka (12g)", "grams": 12, "unit": "g", "isDefault": true }
+      ]
+    },
+    {
+      "fdcId": 169761,
+      "pl_name": "Mąka pszenna (biała)",
+      "pl_aliases": ["maka pszenna", "maka", "maka tortowa", "maka uniwersalna"],
+      "category": "grains_rice_pasta",
+      "cooking_category": "non_cookable",
+      "is_raw_cookable": false,
+      "polish_portions": [
+        { "label": "1 łyżka (12g)", "grams": 12, "unit": "g", "isDefault": true },
+        { "label": "1 szklanka (130g)", "grams": 130, "unit": "g" }
+      ]
+    },
+    {
+      "fdcId": 174928,
+      "pl_name": "Bułka tarta",
+      "pl_aliases": ["bulka tarta", "panierka"],
+      "category": "bakery",
+      "cooking_category": "non_cookable",
+      "is_raw_cookable": false,
+      "polish_portions": [
+        { "label": "1 łyżka (10g)", "grams": 10, "unit": "g", "isDefault": true }
+      ]
+    },
+    {
+      "fdcId": 172754,
+      "pl_name": "Drożdżówka z serem (klasyczna)",
+      "pl_aliases": ["drozdzowka z serem", "drozdzowka", "drozdzowa z serem", "bulka slodka z serem"],
+      "category": "bakery",
+      "cooking_category": "non_cookable",
+      "is_raw_cookable": false,
+      "polish_portions": [
+        { "label": "1 sztuka (85g)", "grams": 85, "unit": "g", "isDefault": true },
+        { "label": "1 duża sztuka (110g)", "grams": 110, "unit": "g" }
+      ]
+    },
+    {
+      "fdcId": 170379,
+      "pl_name": "Brokuł (surowy)",
+      "pl_aliases": ["brokul", "brokuly", "brokul swiezy"],
+      "category": "vegetables",
+      "cooking_category": "veg_firm",
+      "is_raw_cookable": true,
+      "polish_portions": [
+        { "label": "1 porcja (150g)", "grams": 150, "unit": "g", "isDefault": true },
+        { "label": "1 sztuka (450g)", "grams": 450, "unit": "g" }
+      ]
+    },
+    {
+      "fdcId": 168462,
+      "pl_name": "Szpinak (surowy)",
+      "pl_aliases": ["szpinak", "szpinak baby", "szpinak swiezy"],
+      "category": "vegetables",
+      "cooking_category": "veg_leafy",
+      "is_raw_cookable": true,
+      "polish_portions": [
+        { "label": "1 garść (30g)", "grams": 30, "unit": "g", "isDefault": true },
+        { "label": "1 opakowanie (100g)", "grams": 100, "unit": "g" }
+      ]
+    },
+    {
+      "fdcId": 170393,
+      "pl_name": "Marchew (surowa)",
+      "pl_aliases": ["marchew", "marchewka"],
+      "category": "vegetables",
+      "cooking_category": "veg_firm",
+      "is_raw_cookable": true,
+      "polish_portions": [
+        { "label": "1 średnia sztuka (70g)", "grams": 70, "unit": "g", "isDefault": true }
+      ]
+    },
+    {
+      "fdcId": 170457,
+      "pl_name": "Pomidor (surowy)",
+      "pl_aliases": ["pomidor", "pomidory"],
+      "category": "vegetables",
+      "cooking_category": "veg_firm",
+      "is_raw_cookable": true,
+      "polish_portions": [
+        { "label": "1 średni pomidor (150g)", "grams": 150, "unit": "g", "isDefault": true }
+      ]
+    },
+    {
+      "fdcId": 168409,
+      "pl_name": "Ogórek zielony (surowy)",
+      "pl_aliases": ["ogorek", "ogorek zielony", "ogorek swiezy"],
+      "category": "vegetables",
+      "cooking_category": "veg_firm",
+      "is_raw_cookable": true,
+      "polish_portions": [
+        { "label": "1 sztuka (200g)", "grams": 200, "unit": "g", "isDefault": true }
+      ]
+    },
+    {
+      "fdcId": 170108,
+      "pl_name": "Papryka czerwona (surowa)",
+      "pl_aliases": ["papryka", "papryka czerwona"],
+      "category": "vegetables",
+      "cooking_category": "veg_firm",
+      "is_raw_cookable": true,
+      "polish_portions": [
+        { "label": "1 średnia sztuka (160g)", "grams": 160, "unit": "g", "isDefault": true }
+      ]
+    },
+    {
+      "fdcId": 173944,
+      "pl_name": "Banan (świeży)",
+      "pl_aliases": ["banan", "banany"],
+      "category": "fruits",
+      "cooking_category": "non_cookable",
+      "is_raw_cookable": false,
+      "polish_portions": [
+        { "label": "1 średni banan bez skórki (120g)", "grams": 120, "unit": "g", "isDefault": true }
+      ]
+    },
+    {
+      "fdcId": 171688,
+      "pl_name": "Jabłko (świeże)",
+      "pl_aliases": ["jablko", "jablka"],
+      "category": "fruits",
+      "cooking_category": "non_cookable",
+      "is_raw_cookable": false,
+      "polish_portions": [
+        { "label": "1 średnie jabłko (180g)", "grams": 180, "unit": "g", "isDefault": true }
+      ]
+    },
+    {
+      "fdcId": 168114,
+      "pl_name": "Twaróg chudy / ser biały chudy",
+      "pl_aliases": ["twarog", "twarog chudy", "ser bialy", "serek wiejski lekki"],
+      "category": "dairy",
+      "cooking_category": "non_cookable",
+      "is_raw_cookable": false,
+      "polish_portions": [
+        { "label": "1 kostka (250g)", "grams": 250, "unit": "g" },
+        { "label": "1 opakowanie (200g)", "grams": 200, "unit": "g", "isDefault": true }
+      ]
+    },
+    {
+      "fdcId": 171267,
+      "pl_name": "Mleko 2%",
+      "pl_aliases": ["mleko", "mleko 2", "mleko krowie"],
+      "category": "dairy",
+      "cooking_category": "non_cookable",
+      "is_raw_cookable": false,
+      "default_unit": "ml",
+      "polish_portions": [
+        { "label": "1 szklanka (250ml)", "grams": 250, "unit": "ml", "isDefault": true }
+      ]
+    },
+    {
+      "fdcId": 171241,
+      "pl_name": "Ser żółty Gouda",
+      "pl_aliases": ["ser zolty", "gouda", "ser gouda"],
+      "category": "dairy",
+      "cooking_category": "non_cookable",
+      "is_raw_cookable": false,
+      "polish_portions": [
+        { "label": "1 plaster (20g)", "grams": 20, "unit": "g", "isDefault": true }
+      ]
+    },
+    {
+      "fdcId": 172684,
+      "pl_name": "Chleb żytni",
+      "pl_aliases": ["chleb zytni", "chleb", "chleb razowy"],
+      "category": "bakery",
+      "cooking_category": "non_cookable",
+      "is_raw_cookable": false,
+      "polish_portions": [
+        { "label": "1 kromka (35g)", "grams": 35, "unit": "g", "isDefault": true }
+      ]
+    },
+    {
+      "fdcId": 171890,
+      "pl_name": "Kawa czarna parzona",
+      "pl_aliases": ["kawa", "kawa czarna", "espresso", "americano"],
+      "category": "beverages",
+      "cooking_category": "non_cookable",
+      "is_raw_cookable": false,
+      "default_unit": "ml",
+      "polish_portions": [
+        { "label": "1 filiżanka (200ml)", "grams": 200, "unit": "ml", "isDefault": true },
+        { "label": "1 kubek (250ml)", "grams": 250, "unit": "ml" }
+      ]
+    },
+    {
+      "fdcId": 173647,
+      "pl_name": "Woda (niegazowana)",
+      "pl_aliases": ["woda", "woda mineralna", "woda niegazowana"],
+      "category": "beverages",
+      "cooking_category": "non_cookable",
+      "is_raw_cookable": false,
+      "default_unit": "ml",
+      "polish_portions": [
+        { "label": "1 szklanka (250ml)", "grams": 250, "unit": "ml", "isDefault": true },
+        { "label": "1 butelka (500ml)", "grams": 500, "unit": "ml" }
+      ]
+    }
+  ]
+}
