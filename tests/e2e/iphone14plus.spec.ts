@@ -194,4 +194,41 @@ test.describe('iPhone 14 Plus (428x926) Chronological OLED PWA', () => {
     // "W lodówce" suggestion chip now appears on the home screen!
     await expect(page.getByTestId('habit-strip')).toContainText('W lodówce: Skyr Pilos');
   });
+
+  test('no flickering search results, Polish-first names, and custom dish with free-text description', async ({ page }) => {
+    await page.goto('/');
+
+    const search = page.getByTestId('search-input');
+    await search.click();
+    await search.fill('burger');
+
+    // Wait for results to settle
+    const rows = page.getByTestId('search-result-row');
+    await expect(rows.first()).toBeVisible();
+    const initialNames = await rows.allInnerTexts();
+    // No foreign English/French/Cyrillic noise in top results
+    expect(initialNames.join(' ')).not.toMatch(/Oignon|Nature|Baobab|Chewing gum|[А-Яа-я]/);
+
+    // Verify ZERO flicker/loop over 700ms of idle time
+    await page.waitForTimeout(700);
+    const laterNames = await rows.allInnerTexts();
+    expect(laterNames).toEqual(initialNames);
+
+    // Describe and log user's own custom dish directly from search
+    await search.fill('Moja jajecznica z boczkiem');
+    await page.getByTestId('btn-add-custom-from-search').click();
+    await expect(page.getByTestId('custom-product-sheet')).toBeVisible();
+    await expect(page.getByTestId('custom-name')).toHaveValue('Moja jajecznica z boczkiem');
+    await page.getByTestId('custom-description').fill('3 jajka wiejskie, 30g boczku, szczypiorek, bez chleba');
+    await page.getByTestId('custom-kcal').fill('480');
+    await page.getByTestId('custom-protein').fill('28');
+    await page.getByTestId('custom-carbs').fill('3');
+    await page.getByTestId('custom-fat').fill('39');
+    await page.getByTestId('btn-save-custom').click();
+
+    await expect(page.getByTestId('timeline-entry')).toHaveCount(1);
+    await expect(page.getByTestId('timeline-entry').first()).toContainText('Moja jajecznica z boczkiem');
+    await expect(page.getByTestId('timeline-entry').first()).toContainText('3 jajka wiejskie, 30g boczku');
+    expect(Number(await page.getByTestId('total-kcal').innerText())).toBe(480);
+  });
 });

@@ -14,6 +14,7 @@ import {
   DONENESS_LABELS_PL,
   FAT_LABELS_PL,
   METHOD_LABELS_PL,
+  scaleProduct,
   toNutrientTotals,
   type CulinaryReference,
 } from './engines/culinary/engine';
@@ -69,6 +70,10 @@ export const App: React.FC = () => {
   const [searching, setSearching] = useState(false);
   const [parsedNl, setParsedNl] = useState<ParsedNLEntry | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const searchReqRef = useRef(0);
+
+  // Stable clock reference (updates every 60s, NEVER Date.now() inline in render!)
+  const [clockMs, setClockMs] = useState(() => Date.now());
 
   // Active modals / sheets
   const [selectedProduct, setSelectedProduct] = useState<{
@@ -80,7 +85,7 @@ export const App: React.FC = () => {
   const [editingEntry, setEditingEntry] = useState<ChronologicalLogEntry | null>(null);
   const [showBarcode, setShowBarcode] = useState(false);
   const [showAddMenu, setShowAddMenu] = useState(false);
-  const [customModalEan, setCustomModalEan] = useState<string | null>(null);
+  const [customModal, setCustomModal] = useState<{ ean?: string; name?: string } | null>(null);
   const [showComposite, setShowComposite] = useState(false);
   const [showTrends, setShowTrends] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -104,6 +109,7 @@ export const App: React.FC = () => {
     setSettings(sett);
     setCompositeMeals(meals);
     setInboxItems(inbox);
+    setClockMs(Date.now());
     if (sett.googleClientId && !auth.getAuthState().clientId) {
       auth.configure(sett.googleClientId);
     }
@@ -118,6 +124,7 @@ export const App: React.FC = () => {
 
     const unsubAuth = auth.subscribe(setAuthState);
     const unsubSync = sync.subscribe(setSyncStatus);
+    const clockTimer = setInterval(() => setClockMs(Date.now()), 60_000);
 
     const onOnline = () => {
       void sync.refreshPendingCount();
@@ -129,6 +136,7 @@ export const App: React.FC = () => {
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
     return () => {
+      clearInterval(clockTimer);
       unsubAuth();
       unsubSync();
       window.removeEventListener('online', onOnline);
@@ -145,26 +153,26 @@ export const App: React.FC = () => {
     [allEntries, activeDate],
   );
 
-  // Habit engine computations
-  const nowMs = Date.now();
+  // Habit engine computations (memoized on stable clockMs — zero render loops!)
   const consumptionProfile = useMemo(
-    () => computeConsumptionProfile(allEntries, profile, nowMs),
-    [allEntries, profile, nowMs],
+    () => computeConsumptionProfile(allEntries, profile, clockMs),
+    [allEntries, profile, clockMs],
   );
-  const personalBoost = useMemo(() => personalBoostMap(allEntries, nowMs), [allEntries, nowMs]);
+  const personalBoost = useMemo(() => personalBoostMap(allEntries, clockMs), [allEntries, clockMs]);
   const temporalSuggestions = useMemo(
-    () => computeTemporalSuggestions(allEntries, nowMs, inboxItems, 5),
-    [allEntries, inboxItems, nowMs],
+    () => computeTemporalSuggestions(allEntries, clockMs, inboxItems, 5),
+    [allEntries, inboxItems, clockMs],
   );
   const coOccurrenceSuggestions = useMemo(
-    () => (justLoggedProductId ? computeCoOccurrenceSuggestions(allEntries, justLoggedProductId, nowMs, 3) : []),
-    [allEntries, justLoggedProductId, nowMs],
+    () => (justLoggedProductId ? computeCoOccurrenceSuggestions(allEntries, justLoggedProductId, clockMs, 3) : []),
+    [allEntries, justLoggedProductId, clockMs],
   );
 
   // Debounced sharded fuzzy search + Polish NL parsing (loads <= 3 shards per query!)
   useEffect(() => {
     const q = query.trim();
-    if (!q) {
+    if (q.length < 2) {
+      searchReqRef.current++;
       setSearchHits([]);
       setParsedNl(null);
       setSearching(false);
@@ -180,9 +188,9 @@ export const App: React.FC = () => {
       !!nl.storeHint;
     setParsedNl(hasNlAttrs ? nl : null);
 
-    let cancelled = false;
-    setSearching(true);
+    const reqId = ++searchReqRef.current;
     const timer = setTimeout(async () => {
+      setSearching(true);
       try {
         const searchTerm = nl.normalizedQuery || q;
         const res = await catalog.search(searchTerm, {
@@ -191,15 +199,14 @@ export const App: React.FC = () => {
           preferCookable: nl.method !== 'none',
           personalBoost,
         });
-        if (!cancelled) setSearchHits(res.results);
+        if (searchReqRef.current === reqId) setSearchHits(res.results);
       } catch {
-        if (!cancelled) setSearchHits([]);
+        if (searchReqRef.current === reqId) setSearchHits([]);
       } finally {
-        if (!cancelled) setSearching(false);
+        if (searchReqRef.current === reqId) setSearching(false);
       }
-    }, 120);
+    }, 180);
     return () => {
-      cancelled = true;
       clearTimeout(timer);
     };
   }, [query, catalog, personalBoost]);
@@ -222,9 +229,10 @@ export const App: React.FC = () => {
     enteredWeightG: number;
     eatenWeightG: number;
     portionLabel?: string;
+    note?: string;
     cooking?: ChronologicalLogEntry['cooking'];
     totals: ChronologicalLogEntry['totals'];
-    source: 'search' | 'barcode' | 'nl' | 'habit' | 'cooccurrence' | 'fridge';
+    source: 'search' | 'barcode' | 'nl' | 'habit' | 'cooccurrence' | 'fridge' | 'quick';
   }) => {
     const entry = await diary.addEntry({
       date: activeDate,
@@ -237,6 +245,7 @@ export const App: React.FC = () => {
       entered_weight_g: payload.enteredWeightG,
       eaten_weight_g: payload.eatenWeightG,
       portion_label: payload.portionLabel,
+      note: payload.note,
       cooking: payload.cooking,
       totals: payload.totals,
       micros_source: payload.product.micros_source,
@@ -331,7 +340,7 @@ export const App: React.FC = () => {
     await reloadLocal();
   };
 
-  const handleUpdateEntry = async (entryId: string, patch: { time: string; scaleFactor: number }) => {
+  const handleUpdateEntry = async (entryId: string, patch: { time: string; scaleFactor: number; note?: string }) => {
     const cur = allEntries.find((e) => e.entry_id === entryId);
     if (!cur) return;
     const f = patch.scaleFactor;
@@ -341,6 +350,7 @@ export const App: React.FC = () => {
     }
     await diary.updateEntry(entryId, {
       time: patch.time,
+      note: patch.note,
       entered_weight_g: Math.round(cur.entered_weight_g * f * 10) / 10,
       eaten_weight_g: Math.round(cur.eaten_weight_g * f * 10) / 10,
       totals: {
@@ -520,57 +530,66 @@ export const App: React.FC = () => {
             </div>
           )}
 
-          {searching && <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>Szukam w shardach katalogu...</p>}
+          {/* Always-visible 1-tap action to describe & log user's own dish or product */}
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            style={{ width: '100%', marginBottom: 8, justifyContent: 'flex-start' }}
+            data-testid="btn-add-custom-from-search"
+            onClick={() => {
+              const typed = query.trim();
+              setSearchFocused(false);
+              setCustomModal({ name: typed });
+            }}
+          >
+            + Opisz i dodaj własne danie / produkt{query.trim() ? `: „${query.trim()}”` : ''}
+          </button>
 
-          {!searching && query.trim().length > 0 && searchHits.length === 0 && (
-            <div className="stat-card" style={{ gap: 8 }}>
-              <span>Brak wyników dla „{query}”.</span>
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={() => {
-                  setSearchFocused(false);
-                  setCustomModalEan('');
-                }}
-              >
-                Dodaj własny produkt
-              </button>
+          {query.trim().length > 0 && query.trim().length < 2 && (
+            <p style={{ color: 'var(--text-dim)', fontSize: 13, margin: '4px 0' }}>Wpisz jeszcze przynajmniej jedną literę...</p>
+          )}
+
+          {!searching && query.trim().length >= 2 && searchHits.length === 0 && (
+            <div className="stat-card" style={{ gap: 6 }}>
+              <span>Brak dokładnych wyników dla „{query.trim()}” — kliknij przycisk wyżej, aby opisać i dodać własne danie.</span>
             </div>
           )}
 
-          {searchHits.map(({ entry }) => (
-            <button
-              key={entry.id}
-              type="button"
-              className="result-row"
-              data-testid="search-result-row"
-              onClick={() =>
-                void openProductSheet(
-                  entry.id,
-                  entry.d,
-                  parsedNl ? 'nl' : 'search',
-                  parsedNl,
-                )
-              }
-            >
-              <div className="result-main">
-                <div className="result-name">{entry.n}</div>
-                <div className="result-sub">
-                  {entry.b && <span>{entry.b}</span>}
-                  {entry.s.map((st) => (
-                    <span key={st} className="badge store">{st}</span>
-                  ))}
-                  {entry.pw && <span>{entry.pw}g</span>}
+          <div style={{ opacity: searching ? 0.65 : 1, transition: 'opacity 0.12s ease' }}>
+            {searchHits.map(({ entry }) => (
+              <button
+                key={entry.id}
+                type="button"
+                className="result-row"
+                data-testid="search-result-row"
+                onClick={() =>
+                  void openProductSheet(
+                    entry.id,
+                    entry.d,
+                    parsedNl ? 'nl' : 'search',
+                    parsedNl,
+                  )
+                }
+              >
+                <div className="result-main">
+                  <div className="result-name">{entry.n}</div>
+                  <div className="result-sub">
+                    {entry.b && <span>{entry.b}</span>}
+                    {entry.s.map((st) => (
+                      <span key={st} className="badge store">{st}</span>
+                    ))}
+                    {entry.pw && <span>{entry.pw}g</span>}
+                  </div>
                 </div>
-              </div>
-              <div className="result-kcal">
-                <strong style={{ fontSize: 14 }}>{Math.round(entry.k)} kcal</strong>
-                <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                  B{Math.round(entry.p)} W{Math.round(entry.cb)} T{Math.round(entry.f)}
+                <div className="result-kcal">
+                  <strong style={{ fontSize: 14 }}>{Math.round(entry.k)} kcal</strong>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                    B{Math.round(entry.p)} W{Math.round(entry.cb)} T{Math.round(entry.f)}
+                  </div>
                 </div>
-              </div>
-            </button>
-          ))}
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
@@ -646,11 +665,11 @@ export const App: React.FC = () => {
                 className="btn btn-primary"
                 onClick={() => {
                   setShowAddMenu(false);
-                  setCustomModalEan('');
+                  setCustomModal({ name: query.trim() });
                 }}
                 data-testid="menu-custom-product"
               >
-                + Dodaj własny produkt
+                + Opisz i dodaj własne danie / produkt
               </button>
               <button
                 type="button"
@@ -729,20 +748,36 @@ export const App: React.FC = () => {
           }}
           onCreateCustomWithEan={(ean) => {
             setShowBarcode(false);
-            setCustomModalEan(ean);
+            setCustomModal({ ean });
           }}
         />
       )}
 
-      {/* Custom Product Creator */}
-      {customModalEan !== null && (
+      {/* Custom Dish / Product Creator */}
+      {customModal !== null && (
         <CustomProductSheet
-          initialEan={customModalEan}
-          onClose={() => setCustomModalEan(null)}
-          onSave={async (prod) => {
-            await catalog.saveCustomProduct(prod);
-            await sync.enqueueMutation('custom_products');
-            setSelectedProduct({ product: prod, hasOverride: false, source: 'search' });
+          initialEan={customModal.ean}
+          initialName={customModal.name}
+          onClose={() => setCustomModal(null)}
+          onSave={async ({ product, saveToCatalog, directLogGrams, note }) => {
+            if (saveToCatalog) {
+              await catalog.saveCustomProduct(product);
+              await sync.enqueueMutation('custom_products');
+            }
+            if (directLogGrams !== undefined) {
+              const totals = scaleProduct(product, directLogGrams);
+              await handleConfirmLog({
+                product,
+                time: nowDateAndTime().time,
+                enteredWeightG: directLogGrams,
+                eatenWeightG: directLogGrams,
+                note,
+                totals,
+                source: 'quick',
+              });
+            } else {
+              setSelectedProduct({ product, hasOverride: false, source: 'search' });
+            }
           }}
         />
       )}

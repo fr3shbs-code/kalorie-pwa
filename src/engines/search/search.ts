@@ -295,10 +295,39 @@ function entryTokens(e: SearchIndexEntry): string[] {
   return toks;
 }
 
+/** Exact 45 curated Polish USDA raw staples from etl/config/usda_category_map.json. */
+export const CURATED_POLISH_USDA_IDS: ReadonlySet<string> = new Set([
+  'usda_174002', 'usda_171767', 'usda_173057', 'usda_174030', 'usda_171077',
+  'usda_172378', 'usda_172385', 'usda_172373', 'usda_174515', 'usda_168263',
+  'usda_168249', 'usda_167849', 'usda_175167', 'usda_171955', 'usda_170026',
+  'usda_169756', 'usda_169703', 'usda_168927', 'usda_169738', 'usda_170685',
+  'usda_170284', 'usda_169702', 'usda_173904', 'usda_171287', 'usda_173430',
+  'usda_171413', 'usda_172336', 'usda_171401', 'usda_169761', 'usda_174928',
+  'usda_172754', 'usda_170379', 'usda_168462', 'usda_170393', 'usda_170457',
+  'usda_168409', 'usda_170108', 'usda_173944', 'usda_171688', 'usda_168114',
+  'usda_171267', 'usda_171241', 'usda_172684', 'usda_171890', 'usda_173647',
+]);
+
+const NON_LATIN_SCRIPT_RE = /[А-Яа-яЁёІіЇїЄєΑ-Ωα-ω\u0600-\u06FF\u4E00-\u9FFF]/;
+const POLISH_DIACRITICS_RE = /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/;
+const FOREIGN_WORD_RE =
+  /\b(poulet|fromage|beurre|oignon|jambon|yaourt|sucre|lait|sans|avec|aux|nature|boisson|biscuits|chocolat|pain|viande|poisson|légumes|hähnchen|käse|milch|schinken|zucker|vollkorn|fleisch|wurst|kartoffel|joghurt|brot|sahne|gemüse|leche|queso|pollo|azúcar|harina|galletas|chicken|beef|pork|turkey|cheese|butter|bread|milk|sugar|flour|roasted|boiled|cooked|drained|canned|frozen|sliced|fresh|organic|unsweetened|sweetened|flavoured|flavored|flavour|flavor|powder|spread|sausage|salad|stew|sauce|soup|beans|seeds|mature|raw|with|without|and|the|for|from)\b/i;
+
 export function isCuratedStaple(e: SearchIndexEntry): boolean {
-  if (!e.id.startsWith('usda_')) return false;
-  const head = e.n.split('(')[0];
-  return !head.includes(',');
+  return CURATED_POLISH_USDA_IDS.has(e.id);
+}
+
+/** Returns true for non-Polish USDA entries, non-Latin scripts, or clearly foreign OFF titles. */
+export function isForeignEntry(e: SearchIndexEntry, queryTokenSet?: ReadonlySet<string>): boolean {
+  if (e.d === '__custom__') return false;
+  if (e.id.startsWith('usda_')) return !CURATED_POLISH_USDA_IDS.has(e.id);
+  if (NON_LATIN_SCRIPT_RE.test(e.n)) return true;
+  if (POLISH_DIACRITICS_RE.test(e.n)) return false;
+  const m = e.n.match(FOREIGN_WORD_RE);
+  if (m && !(queryTokenSet && queryTokenSet.has(foldPolish(m[0])))) {
+    return true;
+  }
+  return false;
 }
 
 export function rankEntries(
@@ -308,8 +337,11 @@ export function rankEntries(
 ): SearchResult[] {
   const limit = opts.limit ?? 30;
   const minMatched = tokens.length <= 2 ? tokens.length : Math.ceil(tokens.length * 0.6);
+  const queryTokenSet = new Set(tokens);
   const seen = new Set<string>();
-  const results: SearchResult[] = [];
+  const polishResults: SearchResult[] = [];
+  const foreignFallback: SearchResult[] = [];
+
   for (const e of entries) {
     if (seen.has(e.id)) continue;
     const toks = entryTokens(e);
@@ -324,26 +356,42 @@ export function rankEntries(
     }
     if (matched < Math.max(1, minMatched)) continue;
     seen.add(e.id);
-    // name-start bonus (query's first token matches the first word of the display name)
+
+    const foreign = isForeignEntry(e, queryTokenSet);
     const nameFirst = toks[0];
     if (nameFirst && tokens[0] && nameFirst.startsWith(tokens[0])) score += 3;
-    if (isCuratedStaple(e)) {
-      score += opts.preferCookable ? 10 : 5;
-    } else if (e.id.startsWith('usda_')) {
-      score -= 2;
+
+    if (e.d === '__custom__') {
+      score += 9;
+    } else if (isCuratedStaple(e)) {
+      score += opts.preferCookable ? 10 : 6;
+    } else if (foreign) {
+      score -= 8;
+    } else {
+      if (e.s.length > 0) score += 2.5;
+      if (e.e?.startsWith('590')) score += 2;
+      if (POLISH_DIACRITICS_RE.test(e.n)) score += 1.5;
     }
+
     if (opts.storeHint) {
       if (e.s.includes(opts.storeHint)) score += 8;
       else score -= 3;
     }
     const boost = opts.personalBoost?.get(e.id);
     if (boost) score += Math.min(12, boost);
-    // Prefer concise names
     score -= Math.min(4, toks.length / 6);
-    results.push({ entry: e, score, matchedTokens: matched });
+
+    const item = { entry: e, score, matchedTokens: matched };
+    if (foreign) foreignFallback.push(item);
+    else polishResults.push(item);
   }
-  results.sort((a, b) => b.matchedTokens - a.matchedTokens || b.score - a.score || a.entry.n.length - b.entry.n.length);
-  return results.slice(0, limit);
+
+  const cmp = (a: SearchResult, b: SearchResult) =>
+    b.matchedTokens - a.matchedTokens || b.score - a.score || a.entry.n.length - b.entry.n.length;
+  polishResults.sort(cmp);
+  if (polishResults.length > 0) return polishResults.slice(0, limit);
+  foreignFallback.sort(cmp);
+  return foreignFallback.slice(0, limit);
 }
 
 export interface PreparedQuery {

@@ -103,6 +103,11 @@ const TimelineRow: React.FC<{
         <div className="timeline-time" data-testid="entry-time">{entry.time}</div>
         <div className="timeline-info">
           <div className="timeline-name">{entry.name}</div>
+          {entry.note && (
+            <div style={{ fontSize: 12, color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {entry.note}
+            </div>
+          )}
           <div className="timeline-meta">
             <span>
               {Math.round(entry.eaten_weight_g)}g

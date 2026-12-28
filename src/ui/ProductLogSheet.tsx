@@ -40,6 +40,7 @@ interface ProductLogSheetProps {
     enteredWeightG: number;
     eatenWeightG: number;
     portionLabel?: string;
+    note?: string;
     cooking?: CookingPreset & { rawWeightG: number; cookedWeightG: number; absorbedFatG: number; breadingG: number };
     totals: ReturnType<typeof toNutrientTotals>;
     source: 'search' | 'barcode' | 'nl' | 'habit' | 'cooccurrence' | 'fridge';
@@ -106,6 +107,7 @@ export const ProductLogSheet: React.FC<ProductLogSheetProps> = ({
     nlHint?.boneIn ?? learnedPref?.preferredCooking?.boneIn ?? ((yieldCat?.boneRefusePct ?? 0) > 0),
   );
   const [customFatStr, setCustomFatStr] = useState('');
+  const [note, setNote] = useState('');
   const [showBreakdown, setShowBreakdown] = useState(false);
 
   // Label Override editor state
@@ -149,6 +151,7 @@ export const ProductLogSheet: React.FC<ProductLogSheetProps> = ({
       enteredWeightG: enteredWeight,
       eatenWeightG: calc.cookedWeightG > 0 ? calc.cookedWeightG : enteredWeight,
       portionLabel,
+      note: note.trim() || undefined,
       cooking:
         method !== 'none' && calc.applied
           ? {
@@ -508,6 +511,18 @@ export const ProductLogSheet: React.FC<ProductLogSheetProps> = ({
                   )}
                 </div>
               )}
+
+              <div className="field">
+                <label htmlFor="product-note-input">Opis dania / notatka (opcjonalnie)</label>
+                <input
+                  id="product-note-input"
+                  className="input"
+                  placeholder="np. z sosem czosnkowym, bez skóry, domowy przepis..."
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  data-testid="product-note-input"
+                />
+              </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                 <button
