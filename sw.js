@@ -8,7 +8,7 @@
  *    (those shards are managed by IndexedDB with explicit 80 MB LRU eviction).
  *  - NetworkOnly for Google Identity Services, Google Drive API, and OpenFoodFacts live API.
  */
-const CACHE_NAME = 'kalorie-shell-v2';
+const CACHE_NAME = 'kalorie-shell-v3';
 const BASE = new URL('./', self.registration.scope).pathname;
 const PRECACHE_URLS = [
   BASE,
