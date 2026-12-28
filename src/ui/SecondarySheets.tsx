@@ -672,16 +672,29 @@ export const SettingsSheet: React.FC<{
   onSaveTargets,
 }) => {
   const [clientId, setClientId] = useState(settings.googleClientId || authState.clientId || '');
+  const [clientIdSaved, setClientIdSaved] = useState(false);
   const [targets, setTargets] = useState(userProfile.targets);
+  const [targetsSaved, setTargetsSaved] = useState(false);
   const [inboxJson, setInboxJson] = useState('');
   const [inboxMsg, setInboxMsg] = useState<string | null>(null);
   const [memStats, setMemStats] = useState<CatalogMemoryStats | null>(null);
   const [manifestTotal, setManifestTotal] = useState<number | null>(null);
 
   useEffect(() => {
+    const incoming = settings.googleClientId || authState.clientId || '';
+    if (incoming && !clientId) setClientId(incoming);
+  }, [settings.googleClientId, authState.clientId, clientId]);
+
+  useEffect(() => {
     void catalog.getMemoryStats().then(setMemStats);
     void catalog.getManifest().then((m) => setManifestTotal(m.totalProducts)).catch(() => {});
   }, [catalog]);
+
+  const persistClientId = async (val: string) => {
+    await onSaveClientId(val);
+    setClientIdSaved(true);
+    setTimeout(() => setClientIdSaved(false), 2500);
+  };
 
   const handleImportInbox = async () => {
     setInboxMsg(null);
@@ -712,7 +725,7 @@ export const SettingsSheet: React.FC<{
               <span className="badge">{authState.status}</span>
             </div>
             <p style={{ margin: 0, fontSize: 12, color: 'var(--text-muted)' }}>
-              Dane zapisują się w folderze <code>/PersonalEcosystem/</code> na Twoim prywatnym Dysku Google. Token wygasa i żyje wyłącznie w pamięci RAM. Zobacz <code>GOOGLE_DRIVE_SETUP.md</code>.
+              Dane zapisują się w folderze <code>/PersonalEcosystem/</code> na Twoim Dysku Google. Sesja zostaje aktywna po odświeżeniu do wygaśnięcia (1h), a potem odświeżysz ją 1 tapnięciem na górnym pasku.
             </p>
             <div className="field">
               <label htmlFor="google-client-id">Google OAuth Client ID (Web)</label>
@@ -722,16 +735,24 @@ export const SettingsSheet: React.FC<{
                   className="input"
                   placeholder="xxxxx.apps.googleusercontent.com"
                   value={clientId}
-                  onChange={(e) => setClientId(e.target.value)}
+                  onChange={(e) => {
+                    setClientId(e.target.value);
+                    setClientIdSaved(false);
+                  }}
+                  onBlur={() => {
+                    if (clientId.trim() && clientId.trim() !== authState.clientId) {
+                      void persistClientId(clientId);
+                    }
+                  }}
                   data-testid="input-client-id"
                 />
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  onClick={() => void onSaveClientId(clientId)}
+                  onClick={() => void persistClientId(clientId)}
                   data-testid="btn-save-client-id"
                 >
-                  Zapisz
+                  {clientIdSaved ? 'Zapisano ✓' : 'Zapisz'}
                 </button>
               </div>
             </div>
@@ -743,7 +764,12 @@ export const SettingsSheet: React.FC<{
               <button
                 type="button"
                 className="gsi-material-button"
-                onClick={onGoogleSignIn}
+                onClick={() => {
+                  if (clientId.trim() && clientId.trim() !== authState.clientId) {
+                    void onSaveClientId(clientId);
+                  }
+                  onGoogleSignIn();
+                }}
                 data-testid="btn-google-signin"
               >
                 <GoogleLogoIcon />
@@ -823,8 +849,16 @@ export const SettingsSheet: React.FC<{
                 <input className="input" inputMode="numeric" value={targets.caffeine_max_mg} onChange={(e) => setTargets({ ...targets, caffeine_max_mg: Number(e.target.value) || 0 })} />
               </div>
             </div>
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => void onSaveTargets(targets)}>
-              Zapisz cele
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={async () => {
+                await onSaveTargets(targets);
+                setTargetsSaved(true);
+                setTimeout(() => setTargetsSaved(false), 2500);
+              }}
+            >
+              {targetsSaved ? 'Zapisano cele ✓' : 'Zapisz cele'}
             </button>
           </div>
 

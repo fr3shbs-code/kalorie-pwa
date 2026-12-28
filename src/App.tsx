@@ -118,7 +118,20 @@ export const App: React.FC = () => {
 
   // Initial boot: load IndexedDB state + manifest/culinary-reference (never loading catalog shards!)
   useEffect(() => {
-    void reloadLocal();
+    void reloadLocal().then(() => {
+      if (auth.getValidAccessToken()) {
+        void sync.syncNow({ pullAllMonths: true }).then(() => reloadLocal()).catch(() => {});
+      } else if (auth.wasPreviouslyConnected()) {
+        const runSilent = () => {
+          void auth.trySilentRefresh().then((tok) => {
+            if (tok) return sync.syncNow({ pullAllMonths: true }).then(() => reloadLocal());
+            return undefined;
+          });
+        };
+        // GIS script loads async; try shortly after mount
+        setTimeout(runSilent, 900);
+      }
+    });
     void catalog.getCulinaryReference().then(setCulinaryRef).catch(() => {});
     void catalog.getManifest().catch(() => {});
 
@@ -128,7 +141,7 @@ export const App: React.FC = () => {
 
     const onOnline = () => {
       void sync.refreshPendingCount();
-      if (auth.getValidAccessToken()) void sync.syncNow();
+      if (auth.getValidAccessToken()) void sync.syncNow().then(() => reloadLocal());
     };
     const onOffline = () => {
       void sync.refreshPendingCount();
@@ -412,6 +425,28 @@ export const App: React.FC = () => {
 
   const showOverlay = searchFocused || query.trim().length > 0;
 
+  const handleGoogleSignIn = () => {
+    // Synchronous invocation directly inside click handler for iOS Safari popup policy
+    void auth
+      .requestAccessTokenSync('')
+      .then(() => sync.syncNow({ pullAllMonths: true }))
+      .then(() => reloadLocal())
+      .catch(() => {});
+  };
+
+  const handleSyncPillClick = () => {
+    if (!authState.clientId) {
+      setShowSettings(true);
+      return;
+    }
+    if (authState.status === 'signed_in') {
+      void sync.syncNow({ forceRetry: true, pullAllMonths: true }).then(() => reloadLocal());
+      return;
+    }
+    // 1-tap synchronous Drive reconnect right from the top bar!
+    handleGoogleSignIn();
+  };
+
   return (
     <div className="app-shell">
       <MacroHeader
@@ -419,11 +454,13 @@ export const App: React.FC = () => {
         isToday={activeDate === today}
         entries={dayEntries}
         profile={profile}
+        authState={authState}
         syncStatus={syncStatus}
         onShiftDate={(d) => setActiveDate((cur) => shiftIsoDate(cur, d))}
         onJumpToday={() => setActiveDate(today)}
         onQuickWater={(ml) => void handleQuickWater(ml)}
         onQuickCaffeine={(mg, label) => void handleQuickCaffeine(mg, label)}
+        onSyncPillClick={handleSyncPillClick}
         onOpenTrends={() => setShowTrends(true)}
         onOpenSettings={() => setShowSettings(true)}
       />
@@ -833,14 +870,12 @@ export const App: React.FC = () => {
           catalog={catalog}
           onClose={() => setShowSettings(false)}
           onSaveClientId={async (cid) => {
-            await diary.saveSettings({ googleClientId: cid.trim() });
-            auth.configure(cid.trim());
+            const clean = cid.trim();
+            auth.configure(clean);
+            await diary.saveSettings({ googleClientId: clean });
             await reloadLocal();
           }}
-          onGoogleSignIn={() => {
-            // Synchronous invocation directly inside click handler for iOS Safari popup policy
-            void auth.requestAccessTokenSync().then(() => sync.syncNow({ pullAllMonths: true })).catch(() => {});
-          }}
+          onGoogleSignIn={handleGoogleSignIn}
           onGoogleSignOut={() => auth.revoke()}
           onSyncNow={async () => {
             await sync.syncNow({ forceRetry: true, pullAllMonths: true });

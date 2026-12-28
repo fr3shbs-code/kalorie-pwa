@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import type { ChronologicalLogEntry, MicroKey, UserProfile } from '../contracts/types';
 import { sumTotals } from '../engines/culinary/engine';
 import { EU_RWS, MICRO_LABELS_PL, microUnit } from '../engines/habits/habits';
+import type { AuthState } from '../sync/gisAuth';
 import type { SyncStatus } from '../sync/syncEngine';
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, SettingsIcon, TrendsIcon } from './Icons';
 
@@ -10,11 +11,13 @@ interface MacroHeaderProps {
   isToday: boolean;
   entries: ChronologicalLogEntry[];
   profile: UserProfile;
+  authState: AuthState;
   syncStatus: SyncStatus;
   onShiftDate: (deltaDays: number) => void;
   onJumpToday: () => void;
   onQuickWater: (ml: number) => void;
   onQuickCaffeine: (mg: number, label: string) => void;
+  onSyncPillClick: () => void;
   onOpenTrends: () => void;
   onOpenSettings: () => void;
 }
@@ -54,13 +57,25 @@ function formatDatePl(dateStr: string, isToday: boolean): string {
   return dt.toLocaleDateString('pl-PL', { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
-function syncLabel(s: SyncStatus): string {
-  if (s.state === 'syncing') return 'Sync...';
-  if (s.state === 'synced') return 'Drive OK';
+function syncLabel(s: SyncStatus, a: AuthState): string {
+  if (s.state === 'syncing' || a.status === 'authenticating') return 'Sync...';
   if (s.state === 'offline') return s.pendingCount > 0 ? `Offline (${s.pendingCount})` : 'Offline';
-  if (s.state === 'auth_required') return s.pendingCount > 0 ? `Lokalnie (${s.pendingCount})` : 'Drive';
+  if (a.status === 'signed_in') {
+    return s.pendingCount > 0 ? `Sync (${s.pendingCount})` : 'Drive OK';
+  }
+  if (a.clientId) {
+    return s.pendingCount > 0 ? `Połącz (${s.pendingCount})` : 'Połącz Drive';
+  }
   if (s.state === 'error') return 'Błąd sync';
-  return s.pendingCount > 0 ? `Kolejka (${s.pendingCount})` : 'Drive';
+  return 'Drive';
+}
+
+function syncClass(s: SyncStatus, a: AuthState): string {
+  if (s.state === 'syncing' || a.status === 'authenticating') return 'syncing';
+  if (s.state === 'offline') return 'offline';
+  if (a.status === 'signed_in') return 'synced';
+  if (a.clientId) return 'auth_required';
+  return s.state;
 }
 
 const pct = (v: number, t: number) => (t > 0 ? Math.min(100, Math.round((v / t) * 100)) : 0);
@@ -70,11 +85,13 @@ export const MacroHeader: React.FC<MacroHeaderProps> = ({
   isToday,
   entries,
   profile,
+  authState,
   syncStatus,
   onShiftDate,
   onJumpToday,
   onQuickWater,
   onQuickCaffeine,
+  onSyncPillClick,
   onOpenTrends,
   onOpenSettings,
 }) => {
@@ -104,13 +121,13 @@ export const MacroHeader: React.FC<MacroHeaderProps> = ({
         <div className="top-actions">
           <button
             type="button"
-            className={`sync-pill ${syncStatus.state}`}
-            onClick={onOpenSettings}
+            className={`sync-pill ${syncClass(syncStatus, authState)}`}
+            onClick={onSyncPillClick}
             aria-label="Status synchronizacji Google Drive"
             data-testid="sync-pill"
           >
             <span className="sync-dot" />
-            {syncLabel(syncStatus)}
+            {syncLabel(syncStatus, authState)}
           </button>
           <button type="button" className="icon-btn icon-btn-sm" aria-label="Trendy 7 i 30 dni" onClick={onOpenTrends} data-testid="btn-trends">
             <TrendsIcon />

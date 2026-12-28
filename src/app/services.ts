@@ -22,7 +22,7 @@ export function getAppServices(): AppServices {
   if (singleton) return singleton;
   const catalog = new CatalogRepository();
   const diary = new DiaryRepository();
-  const auth = new GisAuthService();
+  const auth = new GisAuthService({ persistSession: true });
   const drive = new DriveApiClient({
     getToken: () => auth.getValidAccessToken(),
     onUnauthorized: () => auth.clearAccessToken(),
