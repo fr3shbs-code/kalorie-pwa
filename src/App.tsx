@@ -786,7 +786,7 @@ export const App: React.FC = () => {
         <EntryEditSheet
           entry={editingEntry}
           onClose={() => setEditingEntry(null)}
-          onUpdate={(id, patch) => void handleUpdateEntry(id, patch)}
+          onUpdate={(id, patch) => handleUpdateEntry(id, patch)}
           onDuplicate={(e) => void handleDuplicateEntry(e)}
           onDelete={(e) => void handleDeleteEntry(e)}
         />

@@ -26,6 +26,12 @@ import type { AuthState } from '../sync/gisAuth';
 import type { SyncStatus } from '../sync/syncEngine';
 import { CloseIcon, GoogleLogoIcon } from './Icons';
 
+function parseFlexNum(s: string): number {
+  const cleaned = s.replace(/[\s\u00A0]+/g, '').replace(',', '.');
+  const m = cleaned.match(/\d+(?:\.\d+)?/);
+  return m ? parseFloat(m[0]) : Number.NaN;
+}
+
 /* ------------------------------------------------------------------ */
 /* 1. Entry Edit Sheet                                                 */
 /* ------------------------------------------------------------------ */
@@ -45,7 +51,7 @@ export const EntryEditSheet: React.FC<{
       scaleFactor: number;
       note?: string;
     },
-  ) => void;
+  ) => Promise<void> | void;
   onDuplicate: (entry: ChronologicalLogEntry) => void;
   onDelete: (entry: ChronologicalLogEntry) => void;
 }> = ({ entry, onClose, onUpdate, onDuplicate, onDelete }) => {
@@ -56,15 +62,16 @@ export const EntryEditSheet: React.FC<{
   const [cStr, setCStr] = useState(String(Math.round(entry.totals.carbs_g * 10) / 10));
   const [fStr, setFStr] = useState(String(Math.round(entry.totals.fat_g * 10) / 10));
   const [note, setNote] = useState(entry.note ?? '');
+  const [saving, setSaving] = useState(false);
 
   const parseDec = (s: string, fallback: number) => {
-    const v = parseFloat(s.replace(',', '.'));
+    const v = parseFlexNum(s);
     return Number.isFinite(v) && v >= 0 ? v : fallback;
   };
 
   const handleWeightChange = (val: string) => {
     setWeightStr(val);
-    const newW = parseFloat(val.replace(',', '.'));
+    const newW = parseFlexNum(val);
     if (Number.isFinite(newW) && newW > 0 && entry.eaten_weight_g > 0) {
       const f = newW / entry.eaten_weight_g;
       setKcalStr(String(Math.round(entry.totals.kcal * f)));
@@ -74,20 +81,26 @@ export const EntryEditSheet: React.FC<{
     }
   };
 
-  const handleSave = () => {
-    const newW = Math.max(1, parseDec(weightStr, entry.eaten_weight_g));
-    const scaleFactor = entry.eaten_weight_g > 0 ? newW / entry.eaten_weight_g : 1;
-    onUpdate(entry.entry_id, {
-      time,
-      weightG: newW,
-      kcal: parseDec(kcalStr, entry.totals.kcal),
-      protein_g: parseDec(pStr, entry.totals.protein_g),
-      carbs_g: parseDec(cStr, entry.totals.carbs_g),
-      fat_g: parseDec(fStr, entry.totals.fat_g),
-      scaleFactor,
-      note: note.trim() || undefined,
-    });
-    onClose();
+  const handleSave = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const newW = Math.max(1, parseDec(weightStr, entry.eaten_weight_g));
+      const scaleFactor = entry.eaten_weight_g > 0 ? newW / entry.eaten_weight_g : 1;
+      await onUpdate(entry.entry_id, {
+        time,
+        weightG: newW,
+        kcal: parseDec(kcalStr, entry.totals.kcal),
+        protein_g: parseDec(pStr, entry.totals.protein_g),
+        carbs_g: parseDec(cStr, entry.totals.carbs_g),
+        fat_g: parseDec(fStr, entry.totals.fat_g),
+        scaleFactor,
+        note: note.trim() || undefined,
+      });
+      onClose();
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -215,14 +228,14 @@ export const CustomProductSheet: React.FC<{
       setError('Podaj nazwę dania lub produktu.');
       return;
     }
-    const rawP = Math.max(0, parseFloat(protein.replace(',', '.')) || 0);
-    const rawC = Math.max(0, parseFloat(carbs.replace(',', '.')) || 0);
-    const rawF = Math.max(0, parseFloat(fat.replace(',', '.')) || 0);
-    const rawFib = Math.max(0, parseFloat(fiber.replace(',', '.')) || 0);
-    const rawSlt = Math.max(0, parseFloat(salt.replace(',', '.')) || 0);
-    const parsedK = parseFloat(kcal.replace(',', '.'));
+    const rawP = Math.max(0, parseFlexNum(protein) || 0);
+    const rawC = Math.max(0, parseFlexNum(carbs) || 0);
+    const rawF = Math.max(0, parseFlexNum(fat) || 0);
+    const rawFib = Math.max(0, parseFlexNum(fiber) || 0);
+    const rawSlt = Math.max(0, parseFlexNum(salt) || 0);
+    const parsedK = parseFlexNum(kcal);
     const rawK = Number.isFinite(parsedK) && parsedK >= 0 ? parsedK : Math.round(4 * rawP + 4 * rawC + 9 * rawF);
-    const portionG = Math.max(1, parseFloat(pkgWeight.replace(',', '.')) || 100);
+    const portionG = Math.max(1, parseFlexNum(pkgWeight) || 100);
 
     // If user entered values for the whole dish/portion, normalize per_100g cleanly
     const factor = entryMode === 'dish' ? 100 / portionG : 1;
@@ -422,6 +435,24 @@ export const CustomProductSheet: React.FC<{
               </div>
             </>
           )}
+
+          {(() => {
+            const pVal = Math.max(0, parseFlexNum(protein) || 0);
+            const cVal = Math.max(0, parseFlexNum(carbs) || 0);
+            const fVal = Math.max(0, parseFlexNum(fat) || 0);
+            const kParsed = parseFlexNum(kcal);
+            const kVal = Number.isFinite(kParsed) && kParsed >= 0 ? kParsed : Math.round(4 * pVal + 4 * cVal + 9 * fVal);
+            return (
+              <div className="stat-card" style={{ fontSize: 13 }} data-testid="custom-live-preview">
+                <strong>
+                  Zapisze się: {Math.round(kVal)} kcal {entryMode === 'per100g' ? '/ 100g' : `(${Math.max(1, parseFlexNum(pkgWeight) || 100)}g)`}
+                </strong>
+                <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>
+                  B {pVal}g · W {cVal}g · T {fVal}g
+                </span>
+              </div>
+            );
+          })()}
 
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--text-muted)' }}>
             <input
@@ -752,6 +783,7 @@ export const SettingsSheet: React.FC<{
     caffeine_max_mg: String(userProfile.targets.caffeine_max_mg),
   }));
   const [targetsSaved, setTargetsSaved] = useState(false);
+  const targetsDirtyRef = React.useRef(false);
   const [inboxJson, setInboxJson] = useState('');
   const [inboxMsg, setInboxMsg] = useState<string | null>(null);
   const [memStats, setMemStats] = useState<CatalogMemoryStats | null>(null);
@@ -763,6 +795,7 @@ export const SettingsSheet: React.FC<{
   }, [settings.googleClientId, authState.clientId, clientId]);
 
   useEffect(() => {
+    if (targetsDirtyRef.current) return;
     setTargetStrs({
       kcal: String(userProfile.targets.kcal),
       protein_g: String(userProfile.targets.protein_g),
@@ -796,9 +829,25 @@ export const SettingsSheet: React.FC<{
 
   const commitTargets = async (src = targetStrs) => {
     const parsed = buildParsedTargets(src);
+    targetsDirtyRef.current = false;
     await onSaveTargets(parsed);
     setTargetsSaved(true);
     setTimeout(() => setTargetsSaved(false), 2500);
+  };
+
+  const handleForceAppUpdate = async () => {
+    try {
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.update()));
+      }
+    } finally {
+      window.location.reload();
+    }
   };
 
   const persistClientId = async (val: string) => {
@@ -941,7 +990,10 @@ export const SettingsSheet: React.FC<{
                   className="input"
                   inputMode="numeric"
                   value={targetStrs.kcal}
-                  onChange={(e) => setTargetStrs({ ...targetStrs, kcal: e.target.value })}
+                  onChange={(e) => {
+                    targetsDirtyRef.current = true;
+                    setTargetStrs({ ...targetStrs, kcal: e.target.value });
+                  }}
                   onBlur={() => void commitTargets()}
                   data-testid="target-kcal-input"
                 />
@@ -952,7 +1004,10 @@ export const SettingsSheet: React.FC<{
                   className="input"
                   inputMode="numeric"
                   value={targetStrs.protein_g}
-                  onChange={(e) => setTargetStrs({ ...targetStrs, protein_g: e.target.value })}
+                  onChange={(e) => {
+                    targetsDirtyRef.current = true;
+                    setTargetStrs({ ...targetStrs, protein_g: e.target.value });
+                  }}
                   onBlur={() => void commitTargets()}
                 />
               </div>
@@ -962,7 +1017,10 @@ export const SettingsSheet: React.FC<{
                   className="input"
                   inputMode="numeric"
                   value={targetStrs.carbs_g}
-                  onChange={(e) => setTargetStrs({ ...targetStrs, carbs_g: e.target.value })}
+                  onChange={(e) => {
+                    targetsDirtyRef.current = true;
+                    setTargetStrs({ ...targetStrs, carbs_g: e.target.value });
+                  }}
                   onBlur={() => void commitTargets()}
                 />
               </div>
@@ -972,7 +1030,10 @@ export const SettingsSheet: React.FC<{
                   className="input"
                   inputMode="numeric"
                   value={targetStrs.fat_g}
-                  onChange={(e) => setTargetStrs({ ...targetStrs, fat_g: e.target.value })}
+                  onChange={(e) => {
+                    targetsDirtyRef.current = true;
+                    setTargetStrs({ ...targetStrs, fat_g: e.target.value });
+                  }}
                   onBlur={() => void commitTargets()}
                 />
               </div>
@@ -982,7 +1043,10 @@ export const SettingsSheet: React.FC<{
                   className="input"
                   inputMode="numeric"
                   value={targetStrs.water_ml}
-                  onChange={(e) => setTargetStrs({ ...targetStrs, water_ml: e.target.value })}
+                  onChange={(e) => {
+                    targetsDirtyRef.current = true;
+                    setTargetStrs({ ...targetStrs, water_ml: e.target.value });
+                  }}
                   onBlur={() => void commitTargets()}
                 />
               </div>
@@ -992,7 +1056,10 @@ export const SettingsSheet: React.FC<{
                   className="input"
                   inputMode="numeric"
                   value={targetStrs.caffeine_max_mg}
-                  onChange={(e) => setTargetStrs({ ...targetStrs, caffeine_max_mg: e.target.value })}
+                  onChange={(e) => {
+                    targetsDirtyRef.current = true;
+                    setTargetStrs({ ...targetStrs, caffeine_max_mg: e.target.value });
+                  }}
                   onBlur={() => void commitTargets()}
                 />
               </div>
@@ -1009,8 +1076,11 @@ export const SettingsSheet: React.FC<{
 
           {/* iOS Safari RAM & Sharded Catalog Diagnostics */}
           {memStats && (
-            <div className="stat-card" style={{ fontSize: 12, color: 'var(--text-muted)' }} data-testid="memory-diagnostics">
-              <strong style={{ color: 'var(--text)' }}>Diagnostyka RAM & Shardingu (iPhone Safari)</strong>
+            <div className="stat-card" style={{ fontSize: 12, color: 'var(--text-muted)', gap: 6 }} data-testid="memory-diagnostics">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <strong style={{ color: 'var(--text)' }}>Diagnostyka RAM & Shardingu</strong>
+                <span className="badge" data-testid="app-version-badge">v5</span>
+              </div>
               <span>Produkty w katalogu: <strong>{manifestTotal?.toLocaleString('pl-PL') ?? '—'}</strong></span>
               <span>
                 RAM (LRU): <strong>{(memStats.inMemoryBytes / 1024).toFixed(0)} KB</strong> / {(memStats.maxRamBytes / 1024 / 1024).toFixed(0)} MB
@@ -1019,6 +1089,14 @@ export const SettingsSheet: React.FC<{
               <span>
                 IndexedDB cache: <strong>{(memStats.idbShardBytes / 1024).toFixed(0)} KB</strong> / {(memStats.maxIdbBytes / 1024 / 1024).toFixed(0)} MB ({memStats.idbShardCount} shardów)
               </span>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                style={{ width: '100%', marginTop: 4 }}
+                onClick={() => void handleForceAppUpdate()}
+              >
+                Odśwież wersję aplikacji (bez utraty danych)
+              </button>
             </div>
           )}
         </div>

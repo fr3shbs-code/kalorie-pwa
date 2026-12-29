@@ -184,14 +184,19 @@ export const ProductLogSheet: React.FC<ProductLogSheetProps> = ({
   const handleSaveOverride = async () => {
     setSavingOv(true);
     try {
-      const parseDec = (s: string) => Math.max(0, parseFloat(s.replace(',', '.')) || 0);
+      const parseDec = (s: string, fallback: number) => {
+        const cleaned = s.replace(/[\s\u00A0]+/g, '').replace(',', '.');
+        const m = cleaned.match(/\d+(?:\.\d+)?/);
+        const v = m ? parseFloat(m[0]) : Number.NaN;
+        return Number.isFinite(v) && v >= 0 ? v : fallback;
+      };
       await onSaveOverride(product.product_id, {
         name: ovName.trim() || product.name,
         per_100g: {
-          kcal: parseDec(ovKcal),
-          protein_g: parseDec(ovP),
-          carbs_g: parseDec(ovC),
-          fat_g: parseDec(ovF),
+          kcal: parseDec(ovKcal, product.per_100g.kcal),
+          protein_g: parseDec(ovP, product.per_100g.protein_g),
+          carbs_g: parseDec(ovC, product.per_100g.carbs_g),
+          fat_g: parseDec(ovF, product.per_100g.fat_g),
         },
       });
       setEditingLabel(false);

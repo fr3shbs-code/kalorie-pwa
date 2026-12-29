@@ -1,18 +1,18 @@
 /**
- * App-Shell Service Worker.
+ * App-Shell Service Worker (v5).
  *
- * Caching policy (strictly respects iOS Safari memory & CacheStorage limits):
- *  - Precaches App Shell + /wasm/zxing_reader.wasm + /catalog/catalog-manifest.json
- *    + /catalog/culinary-reference.json ONLY.
+ * Caching policy (iPhone Safari PWA safe):
+ *  - Navigation / HTML (index.html, /): NETWORK-FIRST (cache: 'no-cache'), falling back
+ *    to cache only when offline — guarantees iPhone PWA immediately loads new updates!
+ *  - Hashed static assets (/assets/*), local WASM, manifest & culinary-reference:
+ *    cache-first with background refresh.
  *  - NEVER caches /catalog/search/*, /catalog/details/*, /catalog/ean/* in CacheStorage
  *    (those shards are managed by IndexedDB with explicit 80 MB LRU eviction).
  *  - NetworkOnly for Google Identity Services, Google Drive API, and OpenFoodFacts live API.
  */
-const CACHE_NAME = 'kalorie-shell-v4';
+const CACHE_NAME = 'kalorie-shell-v5';
 const BASE = new URL('./', self.registration.scope).pathname;
 const PRECACHE_URLS = [
-  BASE,
-  `${BASE}index.html`,
   `${BASE}manifest.json`,
   `${BASE}wasm/zxing_reader.wasm`,
   `${BASE}catalog/catalog-manifest.json`,
@@ -57,21 +57,42 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Same-origin App Shell / static assets: cache-first with background refresh
-  if (url.origin === self.location.origin) {
+  if (url.origin !== self.location.origin) return;
+
+  // NETWORK-FIRST for HTML / navigation so iPhone PWA always receives new deploys immediately
+  const isNavigation =
+    req.mode === 'navigate' ||
+    url.pathname === BASE ||
+    url.pathname === `${BASE}index.html`;
+
+  if (isNavigation) {
     event.respondWith(
-      caches.match(req).then((cached) => {
-        const net = fetch(req)
-          .then((res) => {
-            if (res.ok && res.type === 'basic') {
-              const copy = res.clone();
-              caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
-            }
-            return res;
-          })
-          .catch(() => cached);
-        return cached || net;
-      }),
+      fetch(req, { cache: 'no-cache' })
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
+          }
+          return res;
+        })
+        .catch(() => caches.match(req).then((c) => c || caches.match(`${BASE}index.html`))),
     );
+    return;
   }
+
+  // Static hashed assets & WASM: cache-first with background refresh
+  event.respondWith(
+    caches.match(req).then((cached) => {
+      const net = fetch(req)
+        .then((res) => {
+          if (res.ok && res.type === 'basic') {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
+          }
+          return res;
+        })
+        .catch(() => cached);
+      return cached || net;
+    }),
+  );
 });

@@ -224,27 +224,29 @@ test.describe('iPhone 14 Plus (428x926) Chronological OLED PWA', () => {
     await page.getByTestId('custom-protein').fill('28');
     await page.getByTestId('custom-carbs').fill('3');
     await page.getByTestId('custom-fat').fill('39');
+    await expect(page.getByTestId('custom-live-preview')).toContainText('480 kcal');
     await page.getByTestId('btn-save-custom').click();
 
     await expect(page.getByTestId('timeline-entry')).toHaveCount(1);
     await expect(page.getByTestId('timeline-entry').first()).toContainText('Moja jajecznica z boczkiem');
     await expect(page.getByTestId('timeline-entry').first()).toContainText('3 jajka wiejskie, 30g boczku');
-    expect(Number(await page.getByTestId('total-kcal').innerText())).toBe(480);
+    await expect(page.getByTestId('total-kcal')).toHaveText('480');
 
     // Edit logged entry's calories directly & verify persistence after reload
     await page.getByTestId('timeline-entry').first().click();
     await page.getByTestId('edit-entry-kcal').fill('525');
     await page.getByTestId('btn-save-entry').click();
-    expect(Number(await page.getByTestId('total-kcal').innerText())).toBe(525);
+    await expect(page.getByTestId('total-kcal')).toHaveText('525');
 
     // Search "jeżyny" -> fresh "Jeżyny (świeże)" ranks #1 above juices/cookies/beer!
     await search.click();
     await search.fill('jeżyny');
     await expect(rows.first()).toContainText('Jeżyny (świeże)');
 
-    // Close search, edit daily calorie target in Settings, reload page, verify both persisted!
+    // Close search, edit daily calorie target in Settings, verify v5 badge, reload page, verify both persisted!
     await page.getByRole('button', { name: 'Wyczyść wyszukiwanie' }).click();
     await page.getByTestId('btn-settings').click();
+    await expect(page.getByTestId('app-version-badge')).toHaveText('v5');
     await page.getByTestId('target-kcal-input').fill('2150');
     await page.getByTestId('btn-save-targets').click();
     await page.getByTestId('settings-sheet').getByRole('button', { name: 'Zamknij' }).click();
