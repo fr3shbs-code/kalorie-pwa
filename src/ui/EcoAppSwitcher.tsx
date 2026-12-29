@@ -9,11 +9,12 @@ const ECO_APPS: Array<{
   letter: string;
   accent: string;
   urlStorageKey: string;
+  defaultUrl: string;
 }> = [
-  { key: 'kalorie', name: 'Kalorie', sub: 'Dieta i energia', letter: 'K', accent: '#34d399', urlStorageKey: 'eco_url_kalorie' },
-  { key: 'forma', name: 'Forma', sub: 'Trening i sen', letter: 'F', accent: '#38bdf8', urlStorageKey: 'eco_url_forma' },
-  { key: 'sejf', name: 'Sejf', sub: 'Budżet i promocje', letter: 'S', accent: '#f59e0b', urlStorageKey: 'eco_url_sejf' },
-  { key: 'hub', name: 'Samopoczucie', sub: 'Nastrój i tło', letter: 'E', accent: '#818cf8', urlStorageKey: 'eco_url_hub' },
+  { key: 'kalorie', name: 'Kalorie', sub: 'Dieta i energia', letter: 'K', accent: '#34d399', urlStorageKey: 'eco_url_kalorie', defaultUrl: 'https://kalorie-pwa-845904636347.europe-west3.run.app' },
+  { key: 'forma', name: 'Forma', sub: 'Trening i sen', letter: 'F', accent: '#38bdf8', urlStorageKey: 'eco_url_forma', defaultUrl: 'https://forma-pwa-845904636347.europe-west3.run.app' },
+  { key: 'sejf', name: 'Sejf', sub: 'Budżet i promocje', letter: 'S', accent: '#f59e0b', urlStorageKey: 'eco_url_sejf', defaultUrl: 'https://sejf-finansowy-845904636347.europe-west3.run.app' },
+  { key: 'hub', name: 'Samopoczucie', sub: 'Nastrój i tło', letter: 'E', accent: '#818cf8', urlStorageKey: 'eco_url_hub', defaultUrl: 'https://ecosystem-hub-845904636347.europe-west3.run.app' },
 ];
 
 const THEME_KEY = 'eco_theme';
@@ -97,7 +98,7 @@ export const EcoAppSwitcher: React.FC<{ currentApp: EcoAppKey }> = ({ currentApp
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
             {ECO_APPS.map((app) => {
               const isCurrent = app.key === currentApp;
-              const url = typeof localStorage !== 'undefined' ? localStorage.getItem(app.urlStorageKey) : null;
+              const url = (typeof localStorage !== 'undefined' && localStorage.getItem(app.urlStorageKey)) || app.defaultUrl;
               return (
                 <button
                   key={app.key}
