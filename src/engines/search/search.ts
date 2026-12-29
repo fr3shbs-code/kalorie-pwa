@@ -259,26 +259,28 @@ export type ShardLoader = (shardId: string) => Promise<SearchIndexEntry[]>;
 
 function tokenMatchScore(q: string, entryTokens: string[]): number {
   let best = 0;
-  const maxTypos = q.length >= 8 ? 2 : q.length >= 4 ? 1 : 0;
+  const maxTypos = q.length >= 9 ? 2 : q.length >= 6 ? 1 : 0;
   for (const t of entryTokens) {
     if (t === q) return 10;
     if (t.startsWith(q)) {
       best = Math.max(best, q.length >= 3 ? 7 : 4);
       continue;
     }
-    // Polish inflection: "kurczaka" vs "kurczak", "ziemniakow" vs "ziemniaki"
-    if (q.length >= 5 && t.length >= 4) {
+    // Tight Polish inflection match (e.g. "jeżyna" <-> "jeżyny", "kurczaka" <-> "kurczak")
+    // Require >= 5 shared prefix chars and <= 2 trailing chars on shorter word so "jeżyki" != "jeżyny".
+    if (q.length >= 5 && t.length >= 5) {
       let common = 0;
       const lim = Math.min(q.length, t.length);
       while (common < lim && q.charCodeAt(common) === t.charCodeAt(common)) common++;
-      if (common >= 4 && common >= Math.min(q.length, t.length) - 3) {
-        best = Math.max(best, 6);
+      const minLen = Math.min(q.length, t.length);
+      if (common >= 5 && minLen - common <= 1 && Math.max(q.length, t.length) - common <= 3) {
+        best = Math.max(best, 6.5);
         continue;
       }
     }
-    if (maxTypos > 0 && best < 5 && Math.abs(t.length - q.length) <= maxTypos) {
+    if (maxTypos > 0 && best < 4 && Math.abs(t.length - q.length) <= maxTypos) {
       const d = editDistance(q, t, maxTypos);
-      if (d <= maxTypos) best = Math.max(best, d === 1 ? 5 : 3);
+      if (d <= maxTypos) best = Math.max(best, d === 1 ? 4 : 2.5);
     }
   }
   return best;
@@ -313,13 +315,17 @@ const POLISH_DIACRITICS_RE = /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/;
 const FOREIGN_WORD_RE =
   /\b(poulet|fromage|beurre|oignon|jambon|yaourt|sucre|lait|sans|avec|aux|nature|boisson|biscuits|chocolat|pain|viande|poisson|légumes|hähnchen|käse|milch|schinken|zucker|vollkorn|fleisch|wurst|kartoffel|joghurt|brot|sahne|gemüse|leche|queso|pollo|azúcar|harina|galletas|chicken|beef|pork|turkey|cheese|butter|bread|milk|sugar|flour|roasted|boiled|cooked|drained|canned|frozen|sliced|fresh|organic|unsweetened|sweetened|flavoured|flavored|flavour|flavor|powder|spread|sausage|salad|stew|sauce|soup|beans|seeds|mature|raw|with|without|and|the|for|from)\b/i;
 
+/** Derivative/flavored product markers demoted unless the user explicitly searched for them. */
+const FLAVORED_DERIVATIVE_RE =
+  /\b(o smaku|w sosie|oblane|w czekoladzie|w syropie|w zelu|piwo|zelki|ciastka|ciasteczka|lody|kisiel|budyn|galaretka|syrop|nektar|sok|smoothie|musli|pancakes|wafle|konfitura|dzem|herbata)\b/;
+
 export function isCuratedStaple(e: SearchIndexEntry): boolean {
-  return CURATED_POLISH_USDA_IDS.has(e.id);
+  return e.d === '__staple__' || CURATED_POLISH_USDA_IDS.has(e.id);
 }
 
 /** Returns true for non-Polish USDA entries, non-Latin scripts, or clearly foreign OFF titles. */
 export function isForeignEntry(e: SearchIndexEntry, queryTokenSet?: ReadonlySet<string>): boolean {
-  if (e.d === '__custom__') return false;
+  if (e.d === '__custom__' || e.d === '__staple__') return false;
   if (e.id.startsWith('usda_')) return !CURATED_POLISH_USDA_IDS.has(e.id);
   if (NON_LATIN_SCRIPT_RE.test(e.n)) return true;
   if (POLISH_DIACRITICS_RE.test(e.n)) return false;
@@ -338,6 +344,7 @@ export function rankEntries(
   const limit = opts.limit ?? 30;
   const minMatched = tokens.length <= 2 ? tokens.length : Math.ceil(tokens.length * 0.6);
   const queryTokenSet = new Set(tokens);
+  const foldedQuery = tokens.join(' ');
   const seen = new Set<string>();
   const polishResults: SearchResult[] = [];
   const foreignFallback: SearchResult[] = [];
@@ -358,28 +365,44 @@ export function rankEntries(
     seen.add(e.id);
 
     const foreign = isForeignEntry(e, queryTokenSet);
-    const nameFirst = toks[0];
+    const displayHead = foldPolish(e.n.split('(')[0]);
+    const headTokens = tokenize(displayHead);
+    const nameFirst = headTokens[0] ?? toks[0];
     if (nameFirst && tokens[0] && nameFirst.startsWith(tokens[0])) score += 3;
 
+    // Strong boost when the primary display name IS the searched food (e.g. "Jeżyny (świeże)" for "jeżyny")
+    if (displayHead === foldedQuery) {
+      score += 12;
+    } else if (headTokens.length <= tokens.length + 1 && tokens.every((q) => headTokens.some((h) => h === q || h.startsWith(q)))) {
+      score += 7;
+    }
+
+    // Demote flavored/candy/beer/juice derivatives if the user didn't ask for them
+    const derivMatch = displayHead.match(FLAVORED_DERIVATIVE_RE);
+    if (derivMatch && !foldedQuery.includes(derivMatch[0])) {
+      score -= 5;
+    }
+
     if (e.d === '__custom__') {
-      score += 9;
+      score += 10;
     } else if (isCuratedStaple(e)) {
-      score += opts.preferCookable ? 10 : 6;
+      score += opts.preferCookable ? 11 : 7;
     } else if (foreign) {
       score -= 8;
     } else {
       if (e.s.length > 0) score += 2.5;
-      if (e.e?.startsWith('590')) score += 2;
-      if (POLISH_DIACRITICS_RE.test(e.n)) score += 1.5;
+      if (e.e?.startsWith('590')) score += 1.5;
+      if (POLISH_DIACRITICS_RE.test(e.n)) score += 1;
     }
 
     if (opts.storeHint) {
       if (e.s.includes(opts.storeHint)) score += 8;
+      else if (isCuratedStaple(e)) score += 1; // keep fresh staple visible when searching e.g. "jeżyny lidl"
       else score -= 3;
     }
     const boost = opts.personalBoost?.get(e.id);
     if (boost) score += Math.min(12, boost);
-    score -= Math.min(4, toks.length / 6);
+    score -= Math.min(4, headTokens.length / 3);
 
     const item = { entry: e, score, matchedTokens: matched };
     if (foreign) foreignFallback.push(item);

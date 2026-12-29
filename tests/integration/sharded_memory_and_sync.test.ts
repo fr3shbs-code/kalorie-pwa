@@ -231,7 +231,9 @@ describe('Offline-First Queue, Google Drive GIS Sync, LWW Conflict Backup & Inte
     expect(remoteLog).toBeDefined();
     const parsedLog = JSON.parse(remoteLog!.content) as MonthlyLogPayload;
     expect(parsedLog.entries[e1.entry_id]?.name).toBe('Rostbef wołowy');
-    expect(fakeDrive.findByName('backup-daily-2026-12-28.json')).toBeDefined();
+    const dNow = new Date();
+    const todayStr = `${dNow.getFullYear()}-${String(dNow.getMonth() + 1).padStart(2, '0')}-${String(dNow.getDate()).padStart(2, '0')}`;
+    expect(fakeDrive.findByName(`backup-daily-${todayStr}.json`)).toBeDefined();
 
     // 3. Simulate another device editing the SAME entry with a newer timestamp + adding a second entry
     const remoteNewer: ChronologicalLogEntry = {

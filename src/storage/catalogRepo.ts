@@ -36,6 +36,7 @@ import {
   type AppDB,
 } from './db';
 import { BoundedLruCache } from './lru';
+import { POLISH_STAPLE_PRODUCTS, POLISH_STAPLE_SEARCH_ENTRIES } from './polishStaples';
 
 export const RAM_LIMIT_BYTES = 15 * 1024 * 1024; // 15 MB hard ceiling
 
@@ -328,7 +329,7 @@ export class CatalogRepository {
         const t = foldPolish(storeHint);
         const shardIds = routeQueryShards(t, this.routingTable!);
         const shards = await Promise.all(shardIds.map((sid) => this.loadSearchShard(sid)));
-        const merged = [...customEntries, ...shards.flat()];
+        const merged = [...customEntries, ...POLISH_STAPLE_SEARCH_ENTRIES, ...shards.flat()];
         const results = rankEntries([t], merged, { ...opts, storeHint });
         return { results, shardsLoaded: shardIds, storeHint };
       }
@@ -338,7 +339,7 @@ export class CatalogRepository {
     const shardIds = routeQueryShards(prepared.routingQuery, this.routingTable!);
     const shards = await Promise.all(shardIds.map((sid) => this.loadSearchShard(sid)));
     const overrides = await this.getAllOverridesMap();
-    const allEntries = [...customEntries, ...shards.flat()].map((e) => {
+    const allEntries = [...customEntries, ...POLISH_STAPLE_SEARCH_ENTRIES, ...shards.flat()].map((e) => {
       const ov = overrides.get(e.id);
       if (!ov || ov.deletedAtMs) return e;
       return {
@@ -360,13 +361,23 @@ export class CatalogRepository {
     detailShardHint?: string,
   ): Promise<{ product: CatalogProduct; hasOverride: boolean } | null> {
     const db = await this.db();
-    // 1. Custom products
+    const ov = await db.get('product_overrides', productId);
+    const hasOverride = !!(ov && !ov.deletedAtMs);
+
+    // 1. Custom products (apply overrides if present!)
     const custom = await db.get('custom_products', productId);
     if (custom && !custom.deletedAtMs) {
-      return { product: custom, hasOverride: false };
+      return { product: applyProductOverride(custom, ov), hasOverride };
     }
-    // 2. Determine detail shard
-    const shardId = detailShardHint && detailShardHint !== '__custom__'
+
+    // 2. Curated Polish fresh staples
+    const staple = POLISH_STAPLE_PRODUCTS.get(productId);
+    if (staple) {
+      return { product: applyProductOverride(staple, ov), hasOverride };
+    }
+
+    // 3. Determine detail shard
+    const shardId = detailShardHint && detailShardHint !== '__custom__' && detailShardHint !== '__staple__'
       ? detailShardHint
       : this.knownDetailShard.get(productId);
 
@@ -419,8 +430,6 @@ export class CatalogRepository {
       }
     }
     if (!base) return null;
-    const ov = await db.get('product_overrides', productId);
-    const hasOverride = !!(ov && !ov.deletedAtMs);
     return { product: applyProductOverride(base, ov), hasOverride };
   }
 

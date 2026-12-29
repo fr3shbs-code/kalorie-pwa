@@ -230,5 +230,26 @@ test.describe('iPhone 14 Plus (428x926) Chronological OLED PWA', () => {
     await expect(page.getByTestId('timeline-entry').first()).toContainText('Moja jajecznica z boczkiem');
     await expect(page.getByTestId('timeline-entry').first()).toContainText('3 jajka wiejskie, 30g boczku');
     expect(Number(await page.getByTestId('total-kcal').innerText())).toBe(480);
+
+    // Edit logged entry's calories directly & verify persistence after reload
+    await page.getByTestId('timeline-entry').first().click();
+    await page.getByTestId('edit-entry-kcal').fill('525');
+    await page.getByTestId('btn-save-entry').click();
+    expect(Number(await page.getByTestId('total-kcal').innerText())).toBe(525);
+
+    // Search "jeżyny" -> fresh "Jeżyny (świeże)" ranks #1 above juices/cookies/beer!
+    await search.click();
+    await search.fill('jeżyny');
+    await expect(rows.first()).toContainText('Jeżyny (świeże)');
+
+    // Close search, edit daily calorie target in Settings, reload page, verify both persisted!
+    await page.getByRole('button', { name: 'Wyczyść wyszukiwanie' }).click();
+    await page.getByTestId('btn-settings').click();
+    await page.getByTestId('target-kcal-input').fill('2150');
+    await page.getByTestId('btn-save-targets').click();
+    await page.getByTestId('settings-sheet').getByRole('button', { name: 'Zamknij' }).click();
+
+    await page.reload();
+    await expect(page.getByTestId('macro-summary-toggle')).toContainText('525 / 2150 kcal');
   });
 });

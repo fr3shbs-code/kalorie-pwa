@@ -33,18 +33,60 @@ import { CloseIcon, GoogleLogoIcon } from './Icons';
 export const EntryEditSheet: React.FC<{
   entry: ChronologicalLogEntry;
   onClose: () => void;
-  onUpdate: (entryId: string, patch: { time: string; scaleFactor: number; note?: string }) => void;
+  onUpdate: (
+    entryId: string,
+    patch: {
+      time: string;
+      weightG: number;
+      kcal: number;
+      protein_g: number;
+      carbs_g: number;
+      fat_g: number;
+      scaleFactor: number;
+      note?: string;
+    },
+  ) => void;
   onDuplicate: (entry: ChronologicalLogEntry) => void;
   onDelete: (entry: ChronologicalLogEntry) => void;
 }> = ({ entry, onClose, onUpdate, onDuplicate, onDelete }) => {
   const [time, setTime] = useState(entry.time);
   const [weightStr, setWeightStr] = useState(String(Math.round(entry.eaten_weight_g)));
+  const [kcalStr, setKcalStr] = useState(String(Math.round(entry.totals.kcal)));
+  const [pStr, setPStr] = useState(String(Math.round(entry.totals.protein_g * 10) / 10));
+  const [cStr, setCStr] = useState(String(Math.round(entry.totals.carbs_g * 10) / 10));
+  const [fStr, setFStr] = useState(String(Math.round(entry.totals.fat_g * 10) / 10));
   const [note, setNote] = useState(entry.note ?? '');
 
+  const parseDec = (s: string, fallback: number) => {
+    const v = parseFloat(s.replace(',', '.'));
+    return Number.isFinite(v) && v >= 0 ? v : fallback;
+  };
+
+  const handleWeightChange = (val: string) => {
+    setWeightStr(val);
+    const newW = parseFloat(val.replace(',', '.'));
+    if (Number.isFinite(newW) && newW > 0 && entry.eaten_weight_g > 0) {
+      const f = newW / entry.eaten_weight_g;
+      setKcalStr(String(Math.round(entry.totals.kcal * f)));
+      setPStr(String(Math.round(entry.totals.protein_g * f * 10) / 10));
+      setCStr(String(Math.round(entry.totals.carbs_g * f * 10) / 10));
+      setFStr(String(Math.round(entry.totals.fat_g * f * 10) / 10));
+    }
+  };
+
   const handleSave = () => {
-    const newW = Math.max(1, parseFloat(weightStr.replace(',', '.')) || entry.eaten_weight_g);
+    const newW = Math.max(1, parseDec(weightStr, entry.eaten_weight_g));
     const scaleFactor = entry.eaten_weight_g > 0 ? newW / entry.eaten_weight_g : 1;
-    onUpdate(entry.entry_id, { time, scaleFactor, note: note.trim() || undefined });
+    onUpdate(entry.entry_id, {
+      time,
+      weightG: newW,
+      kcal: parseDec(kcalStr, entry.totals.kcal),
+      protein_g: parseDec(pStr, entry.totals.protein_g),
+      carbs_g: parseDec(cStr, entry.totals.carbs_g),
+      fat_g: parseDec(fStr, entry.totals.fat_g),
+      scaleFactor,
+      note: note.trim() || undefined,
+    });
     onClose();
   };
 
@@ -65,7 +107,26 @@ export const EntryEditSheet: React.FC<{
             </div>
             <div className="field">
               <label>Waga na talerzu (g)</label>
-              <input className="input" inputMode="decimal" value={weightStr} onChange={(e) => setWeightStr(e.target.value)} data-testid="edit-entry-weight" />
+              <input className="input" inputMode="decimal" value={weightStr} onChange={(e) => handleWeightChange(e.target.value)} data-testid="edit-entry-weight" />
+            </div>
+          </div>
+
+          <div className="grid-2">
+            <div className="field">
+              <label>Kalorie (kcal)</label>
+              <input className="input" inputMode="decimal" value={kcalStr} onChange={(e) => setKcalStr(e.target.value)} data-testid="edit-entry-kcal" />
+            </div>
+            <div className="field">
+              <label>Białko (g)</label>
+              <input className="input" inputMode="decimal" value={pStr} onChange={(e) => setPStr(e.target.value)} data-testid="edit-entry-protein" />
+            </div>
+            <div className="field">
+              <label>Węglowodany (g)</label>
+              <input className="input" inputMode="decimal" value={cStr} onChange={(e) => setCStr(e.target.value)} data-testid="edit-entry-carbs" />
+            </div>
+            <div className="field">
+              <label>Tłuszcze (g)</label>
+              <input className="input" inputMode="decimal" value={fStr} onChange={(e) => setFStr(e.target.value)} data-testid="edit-entry-fat" />
             </div>
           </div>
 
@@ -78,13 +139,6 @@ export const EntryEditSheet: React.FC<{
               onChange={(e) => setNote(e.target.value)}
               data-testid="edit-entry-note"
             />
-          </div>
-
-          <div className="stat-card">
-            <strong>{Math.round(entry.totals.kcal)} kcal</strong>
-            <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-              Białko {entry.totals.protein_g}g · Węgle {entry.totals.carbs_g}g · Tłuszcze {entry.totals.fat_g}g · Błonnik {entry.totals.fiber_g}g
-            </span>
           </div>
 
           <div className="grid-2">
@@ -134,6 +188,7 @@ export const CustomProductSheet: React.FC<{
     product: CatalogProduct;
     saveToCatalog: boolean;
     directLogGrams?: number;
+    directTotals?: ChronologicalLogEntry['totals'];
     note?: string;
   }) => Promise<void>;
 }> = ({ initialEan = '', initialName = '', onClose, onSave }) => {
@@ -165,7 +220,8 @@ export const CustomProductSheet: React.FC<{
     const rawF = Math.max(0, parseFloat(fat.replace(',', '.')) || 0);
     const rawFib = Math.max(0, parseFloat(fiber.replace(',', '.')) || 0);
     const rawSlt = Math.max(0, parseFloat(salt.replace(',', '.')) || 0);
-    const rawK = Math.max(0, parseFloat(kcal.replace(',', '.')) || Math.round(4 * rawP + 4 * rawC + 9 * rawF));
+    const parsedK = parseFloat(kcal.replace(',', '.'));
+    const rawK = Number.isFinite(parsedK) && parsedK >= 0 ? parsedK : Math.round(4 * rawP + 4 * rawC + 9 * rawF);
     const portionG = Math.max(1, parseFloat(pkgWeight.replace(',', '.')) || 100);
 
     // If user entered values for the whole dish/portion, normalize per_100g cleanly
@@ -218,6 +274,20 @@ export const CustomProductSheet: React.FC<{
       product,
       saveToCatalog,
       directLogGrams: entryMode === 'dish' ? portionG : undefined,
+      directTotals:
+        entryMode === 'dish'
+          ? {
+              kcal: Math.round(rawK * 10) / 10,
+              protein_g: Math.round(rawP * 10) / 10,
+              carbs_g: Math.round(rawC * 10) / 10,
+              sugars_g: 0,
+              fiber_g: Math.round(rawFib * 10) / 10,
+              fat_g: Math.round(rawF * 10) / 10,
+              saturated_fat_g: 0,
+              salt_g: Math.round(rawSlt * 100) / 100,
+              micros: { sodium_mg: Math.round((rawSlt / 2.5) * 1000) },
+            }
+          : undefined,
       note: description.trim() || undefined,
     });
     onClose();
@@ -673,7 +743,14 @@ export const SettingsSheet: React.FC<{
 }) => {
   const [clientId, setClientId] = useState(settings.googleClientId || authState.clientId || '');
   const [clientIdSaved, setClientIdSaved] = useState(false);
-  const [targets, setTargets] = useState(userProfile.targets);
+  const [targetStrs, setTargetStrs] = useState(() => ({
+    kcal: String(userProfile.targets.kcal),
+    protein_g: String(userProfile.targets.protein_g),
+    carbs_g: String(userProfile.targets.carbs_g),
+    fat_g: String(userProfile.targets.fat_g),
+    water_ml: String(userProfile.targets.water_ml),
+    caffeine_max_mg: String(userProfile.targets.caffeine_max_mg),
+  }));
   const [targetsSaved, setTargetsSaved] = useState(false);
   const [inboxJson, setInboxJson] = useState('');
   const [inboxMsg, setInboxMsg] = useState<string | null>(null);
@@ -686,9 +763,43 @@ export const SettingsSheet: React.FC<{
   }, [settings.googleClientId, authState.clientId, clientId]);
 
   useEffect(() => {
+    setTargetStrs({
+      kcal: String(userProfile.targets.kcal),
+      protein_g: String(userProfile.targets.protein_g),
+      carbs_g: String(userProfile.targets.carbs_g),
+      fat_g: String(userProfile.targets.fat_g),
+      water_ml: String(userProfile.targets.water_ml),
+      caffeine_max_mg: String(userProfile.targets.caffeine_max_mg),
+    });
+  }, [userProfile.updatedAtMs, userProfile.targets]);
+
+  useEffect(() => {
     void catalog.getMemoryStats().then(setMemStats);
     void catalog.getManifest().then((m) => setManifestTotal(m.totalProducts)).catch(() => {});
   }, [catalog]);
+
+  const buildParsedTargets = (src = targetStrs): UserProfile['targets'] => {
+    const num = (s: string, fallback: number) => {
+      const v = parseInt(s.replace(/[^\d]/g, ''), 10);
+      return Number.isFinite(v) && v > 0 ? v : fallback;
+    };
+    return {
+      ...userProfile.targets,
+      kcal: num(src.kcal, userProfile.targets.kcal),
+      protein_g: num(src.protein_g, userProfile.targets.protein_g),
+      carbs_g: num(src.carbs_g, userProfile.targets.carbs_g),
+      fat_g: num(src.fat_g, userProfile.targets.fat_g),
+      water_ml: num(src.water_ml, userProfile.targets.water_ml),
+      caffeine_max_mg: num(src.caffeine_max_mg, userProfile.targets.caffeine_max_mg),
+    };
+  };
+
+  const commitTargets = async (src = targetStrs) => {
+    const parsed = buildParsedTargets(src);
+    await onSaveTargets(parsed);
+    setTargetsSaved(true);
+    setTimeout(() => setTargetsSaved(false), 2500);
+  };
 
   const persistClientId = async (val: string) => {
     await onSaveClientId(val);
@@ -826,37 +937,71 @@ export const SettingsSheet: React.FC<{
             <div className="grid-2">
               <div className="field">
                 <label>Kalorie (kcal)</label>
-                <input className="input" inputMode="numeric" value={targets.kcal} onChange={(e) => setTargets({ ...targets, kcal: Number(e.target.value) || 0 })} />
+                <input
+                  className="input"
+                  inputMode="numeric"
+                  value={targetStrs.kcal}
+                  onChange={(e) => setTargetStrs({ ...targetStrs, kcal: e.target.value })}
+                  onBlur={() => void commitTargets()}
+                  data-testid="target-kcal-input"
+                />
               </div>
               <div className="field">
                 <label>Białko (g)</label>
-                <input className="input" inputMode="numeric" value={targets.protein_g} onChange={(e) => setTargets({ ...targets, protein_g: Number(e.target.value) || 0 })} />
+                <input
+                  className="input"
+                  inputMode="numeric"
+                  value={targetStrs.protein_g}
+                  onChange={(e) => setTargetStrs({ ...targetStrs, protein_g: e.target.value })}
+                  onBlur={() => void commitTargets()}
+                />
               </div>
               <div className="field">
                 <label>Węglowodany (g)</label>
-                <input className="input" inputMode="numeric" value={targets.carbs_g} onChange={(e) => setTargets({ ...targets, carbs_g: Number(e.target.value) || 0 })} />
+                <input
+                  className="input"
+                  inputMode="numeric"
+                  value={targetStrs.carbs_g}
+                  onChange={(e) => setTargetStrs({ ...targetStrs, carbs_g: e.target.value })}
+                  onBlur={() => void commitTargets()}
+                />
               </div>
               <div className="field">
                 <label>Tłuszcze (g)</label>
-                <input className="input" inputMode="numeric" value={targets.fat_g} onChange={(e) => setTargets({ ...targets, fat_g: Number(e.target.value) || 0 })} />
+                <input
+                  className="input"
+                  inputMode="numeric"
+                  value={targetStrs.fat_g}
+                  onChange={(e) => setTargetStrs({ ...targetStrs, fat_g: e.target.value })}
+                  onBlur={() => void commitTargets()}
+                />
               </div>
               <div className="field">
                 <label>Woda (ml)</label>
-                <input className="input" inputMode="numeric" value={targets.water_ml} onChange={(e) => setTargets({ ...targets, water_ml: Number(e.target.value) || 0 })} />
+                <input
+                  className="input"
+                  inputMode="numeric"
+                  value={targetStrs.water_ml}
+                  onChange={(e) => setTargetStrs({ ...targetStrs, water_ml: e.target.value })}
+                  onBlur={() => void commitTargets()}
+                />
               </div>
               <div className="field">
                 <label>Limit kofeiny (mg)</label>
-                <input className="input" inputMode="numeric" value={targets.caffeine_max_mg} onChange={(e) => setTargets({ ...targets, caffeine_max_mg: Number(e.target.value) || 0 })} />
+                <input
+                  className="input"
+                  inputMode="numeric"
+                  value={targetStrs.caffeine_max_mg}
+                  onChange={(e) => setTargetStrs({ ...targetStrs, caffeine_max_mg: e.target.value })}
+                  onBlur={() => void commitTargets()}
+                />
               </div>
             </div>
             <button
               type="button"
               className="btn btn-primary btn-sm"
-              onClick={async () => {
-                await onSaveTargets(targets);
-                setTargetsSaved(true);
-                setTimeout(() => setTargetsSaved(false), 2500);
-              }}
+              onClick={() => void commitTargets()}
+              data-testid="btn-save-targets"
             >
               {targetsSaved ? 'Zapisano cele ✓' : 'Zapisz cele'}
             </button>

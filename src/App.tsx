@@ -26,6 +26,7 @@ import {
 } from './engines/habits/habits';
 import { parsePolishNaturalLanguage, type ParsedNLEntry } from './engines/nlp/parser';
 import type { SearchResult } from './engines/search/search';
+import { applyProductOverride } from './storage/catalogRepo';
 import { DEFAULT_APP_SETTINGS, DEFAULT_USER_PROFILE, nowDateAndTime } from './storage/diaryRepo';
 import type { AuthState } from './sync/gisAuth';
 import type { SyncStatus } from './sync/syncEngine';
@@ -353,7 +354,19 @@ export const App: React.FC = () => {
     await reloadLocal();
   };
 
-  const handleUpdateEntry = async (entryId: string, patch: { time: string; scaleFactor: number; note?: string }) => {
+  const handleUpdateEntry = async (
+    entryId: string,
+    patch: {
+      time: string;
+      weightG: number;
+      kcal: number;
+      protein_g: number;
+      carbs_g: number;
+      fat_g: number;
+      scaleFactor: number;
+      note?: string;
+    },
+  ) => {
     const cur = allEntries.find((e) => e.entry_id === entryId);
     if (!cur) return;
     const f = patch.scaleFactor;
@@ -365,14 +378,14 @@ export const App: React.FC = () => {
       time: patch.time,
       note: patch.note,
       entered_weight_g: Math.round(cur.entered_weight_g * f * 10) / 10,
-      eaten_weight_g: Math.round(cur.eaten_weight_g * f * 10) / 10,
+      eaten_weight_g: Math.round(patch.weightG * 10) / 10,
       totals: {
-        kcal: Math.round(cur.totals.kcal * f * 10) / 10,
-        protein_g: Math.round(cur.totals.protein_g * f * 10) / 10,
-        carbs_g: Math.round(cur.totals.carbs_g * f * 10) / 10,
+        kcal: Math.round(patch.kcal * 10) / 10,
+        protein_g: Math.round(patch.protein_g * 10) / 10,
+        carbs_g: Math.round(patch.carbs_g * 10) / 10,
         sugars_g: Math.round(cur.totals.sugars_g * f * 10) / 10,
         fiber_g: Math.round(cur.totals.fiber_g * f * 10) / 10,
-        fat_g: Math.round(cur.totals.fat_g * f * 10) / 10,
+        fat_g: Math.round(patch.fat_g * 10) / 10,
         saturated_fat_g: Math.round(cur.totals.saturated_fat_g * f * 10) / 10,
         salt_g: Math.round(cur.totals.salt_g * f * 100) / 100,
         micros: scaledMicros,
@@ -395,11 +408,16 @@ export const App: React.FC = () => {
   };
 
   const handleSaveOverride = async (productId: string, patch: ProductOverride['patch']) => {
-    await catalog.saveOverride(productId, patch);
+    if (selectedProduct?.product.source === 'openfoodfacts_live') {
+      await catalog.saveCustomProduct(selectedProduct.product);
+      await sync.enqueueMutation('custom_products');
+    }
+    const savedOv = await catalog.saveOverride(productId, patch);
     await sync.enqueueMutation('overrides');
     const updated = await catalog.getProductById(productId);
-    if (updated && selectedProduct) {
-      setSelectedProduct({ ...selectedProduct, product: updated.product, hasOverride: updated.hasOverride });
+    if (selectedProduct) {
+      const nextProd = updated?.product ?? applyProductOverride(selectedProduct.product, savedOv);
+      setSelectedProduct({ ...selectedProduct, product: nextProd, hasOverride: true });
     }
   };
 
@@ -796,13 +814,13 @@ export const App: React.FC = () => {
           initialEan={customModal.ean}
           initialName={customModal.name}
           onClose={() => setCustomModal(null)}
-          onSave={async ({ product, saveToCatalog, directLogGrams, note }) => {
+          onSave={async ({ product, saveToCatalog, directLogGrams, directTotals, note }) => {
             if (saveToCatalog) {
               await catalog.saveCustomProduct(product);
               await sync.enqueueMutation('custom_products');
             }
             if (directLogGrams !== undefined) {
-              const totals = scaleProduct(product, directLogGrams);
+              const totals = directTotals ?? scaleProduct(product, directLogGrams);
               await handleConfirmLog({
                 product,
                 time: nowDateAndTime().time,

@@ -110,7 +110,7 @@ export const ProductLogSheet: React.FC<ProductLogSheetProps> = ({
   const [note, setNote] = useState('');
   const [showBreakdown, setShowBreakdown] = useState(false);
 
-  // Label Override editor state
+  // Label Override editor state (keep synced when product changes)
   const [editingLabel, setEditingLabel] = useState(false);
   const [ovName, setOvName] = useState(product.name);
   const [ovKcal, setOvKcal] = useState(String(product.per_100g.kcal));
@@ -118,6 +118,14 @@ export const ProductLogSheet: React.FC<ProductLogSheetProps> = ({
   const [ovC, setOvC] = useState(String(product.per_100g.carbs_g));
   const [ovF, setOvF] = useState(String(product.per_100g.fat_g));
   const [savingOv, setSavingOv] = useState(false);
+
+  React.useEffect(() => {
+    setOvName(product.name);
+    setOvKcal(String(product.per_100g.kcal));
+    setOvP(String(product.per_100g.protein_g));
+    setOvC(String(product.per_100g.carbs_g));
+    setOvF(String(product.per_100g.fat_g));
+  }, [product]);
 
   const enteredWeight = Math.max(0, parseFloat(weightStr.replace(',', '.')) || 0);
   const customFatG = parseFloat(customFatStr.replace(',', '.')) || undefined;
@@ -176,13 +184,14 @@ export const ProductLogSheet: React.FC<ProductLogSheetProps> = ({
   const handleSaveOverride = async () => {
     setSavingOv(true);
     try {
+      const parseDec = (s: string) => Math.max(0, parseFloat(s.replace(',', '.')) || 0);
       await onSaveOverride(product.product_id, {
         name: ovName.trim() || product.name,
         per_100g: {
-          kcal: Math.max(0, parseFloat(ovKcal) || 0),
-          protein_g: Math.max(0, parseFloat(ovP) || 0),
-          carbs_g: Math.max(0, parseFloat(ovC) || 0),
-          fat_g: Math.max(0, parseFloat(ovF) || 0),
+          kcal: parseDec(ovKcal),
+          protein_g: parseDec(ovP),
+          carbs_g: parseDec(ovC),
+          fat_g: parseDec(ovF),
         },
       });
       setEditingLabel(false);
