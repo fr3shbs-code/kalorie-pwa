@@ -393,7 +393,7 @@ export const ProductLogSheet: React.FC<ProductLogSheetProps> = ({
                           className="input"
                           style={{ marginTop: 6 }}
                           inputMode="decimal"
-                          placeholder="Opcjonalnie: własna ilość tłuszczu na patelni (g)"
+                          placeholder="Własna ilość tłuszczu (g) — opcjonalnie"
                           value={customFatStr}
                           onChange={(e) => setCustomFatStr(e.target.value)}
                         />
@@ -451,13 +451,13 @@ export const ProductLogSheet: React.FC<ProductLogSheetProps> = ({
               {calc && (
                 <div className="breakdown-card" data-testid="calc-summary">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 6 }}>
-                    <span style={{ fontSize: 22, fontWeight: 800, color: 'var(--kcal)' }} data-testid="calc-kcal">
+                    <span style={{ fontSize: 24, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--text)' }} data-testid="calc-kcal">
                       {Math.round(calc.finalMacros.kcal)} kcal
                     </span>
-                    <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-                      <strong style={{ color: 'var(--protein)' }}>B {calc.finalMacros.protein_g}g</strong> ·{' '}
-                      <strong style={{ color: 'var(--carbs)' }}>W {calc.finalMacros.carbs_g}g</strong> ·{' '}
-                      <strong style={{ color: 'var(--fat)' }}>T {calc.finalMacros.fat_g}g</strong>
+                    <span style={{ fontSize: 13, color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>
+                      <strong style={{ color: 'var(--protein)' }}>B {Math.round(calc.finalMacros.protein_g)}g</strong> ·{' '}
+                      <strong style={{ color: 'var(--carbs)' }}>W {Math.round(calc.finalMacros.carbs_g)}g</strong> ·{' '}
+                      <strong style={{ color: 'var(--fat)' }}>T {Math.round(calc.finalMacros.fat_g)}g</strong>
                     </span>
                   </div>
 
@@ -470,7 +470,7 @@ export const ProductLogSheet: React.FC<ProductLogSheetProps> = ({
                         data-testid="toggle-breakdown"
                       >
                         <span>
-                          Szczegóły przeliczenia ({calc.rawWeightG}g surowe → {calc.cookedWeightG}g gotowe)
+                          Przeliczenie: {Math.round(calc.rawWeightG)}g surowe → {Math.round(calc.cookedWeightG)}g gotowe
                         </span>
                         <ChevronDownIcon />
                       </button>

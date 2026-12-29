@@ -12,6 +12,8 @@ interface TimelineListProps {
   onSelectEntry: (entry: ChronologicalLogEntry) => void;
   onDeleteEntry: (entry: ChronologicalLogEntry) => void;
   onDuplicateEntry: (entry: ChronologicalLogEntry) => void;
+  onQuickDescribe?: () => void;
+  onQuickScan?: () => void;
 }
 
 const SWIPE_THRESHOLD = 76;
@@ -61,6 +63,18 @@ const TimelineRow: React.FC<{
     }
   };
 
+  const isQuickWater =
+    entry.product_id === 'quick_water' ||
+    (entry.totals.kcal === 0 &&
+      entry.totals.protein_g === 0 &&
+      entry.totals.carbs_g === 0 &&
+      entry.totals.fat_g === 0 &&
+      (entry.totals.micros.water_g ?? 0) > 0);
+  const isQuickCaffeine =
+    entry.product_id === 'quick_caffeine' ||
+    entry.product_id.includes('caffeine') ||
+    (entry.totals.kcal <= 5 && (entry.totals.micros.caffeine_mg ?? 0) >= 20);
+
   const cookingBadge = entry.cooking && entry.cooking.method !== 'none'
     ? [
         METHOD_LABELS_PL[entry.cooking.method],
@@ -77,10 +91,10 @@ const TimelineRow: React.FC<{
       <div
         className="swipe-bg"
         style={{
-          background: dx > 10 ? 'rgba(56, 189, 248, 0.22)' : dx < -10 ? 'rgba(239, 68, 68, 0.24)' : 'transparent',
+          background: dx > 10 ? 'rgba(94, 158, 255, 0.16)' : dx < -10 ? 'rgba(229, 83, 83, 0.2)' : 'transparent',
         }}
       >
-        <span className="swipe-bg-dup" style={{ opacity: dx > 15 ? 1 : 0 }}>Duplikuj na teraz</span>
+        <span className="swipe-bg-dup" style={{ opacity: dx > 15 ? 1 : 0 }}>Duplikuj</span>
         <span className="swipe-bg-del" style={{ opacity: dx < -15 ? 1 : 0 }}>Usuń</span>
       </div>
 
@@ -109,23 +123,41 @@ const TimelineRow: React.FC<{
             </div>
           )}
           <div className="timeline-meta">
-            <span>
-              {Math.round(entry.eaten_weight_g)}g
-              {entry.cooking && entry.cooking.method !== 'none'
-                ? ` (${entry.cooking.weightMode === 'cooked' ? 'po obróbce' : `surowe ${Math.round(entry.cooking.rawWeightG)}g`})`
-                : ''}
-            </span>
+            {isQuickWater ? (
+              <span>Nawodnienie</span>
+            ) : isQuickCaffeine ? (
+              <span>Kofeina · {Math.round(entry.eaten_weight_g)} ml</span>
+            ) : (
+              <span>
+                {Math.round(entry.eaten_weight_g)}g
+                {entry.cooking && entry.cooking.method !== 'none'
+                  ? ` (${entry.cooking.weightMode === 'cooked' ? 'po obróbce' : `surowe ${Math.round(entry.cooking.rawWeightG)}g`})`
+                  : ''}
+              </span>
+            )}
             {entry.store && <span className="badge store">{entry.store}</span>}
             {cookingBadge && <span className="badge cooking">{cookingBadge}</span>}
           </div>
         </div>
         <div className="timeline-kcal">
-          <div className="timeline-kcal-num">{Math.round(entry.totals.kcal)} kcal</div>
-          <div className="timeline-macros-tiny">
-            <span style={{ color: 'var(--protein)' }}>B{Math.round(entry.totals.protein_g)}</span>
-            <span style={{ color: 'var(--carbs)' }}>W{Math.round(entry.totals.carbs_g)}</span>
-            <span style={{ color: 'var(--fat)' }}>T{Math.round(entry.totals.fat_g)}</span>
-          </div>
+          {isQuickWater ? (
+            <div className="timeline-kcal-num" style={{ color: 'var(--water)' }}>
+              +{Math.round(entry.totals.micros.water_g ?? entry.eaten_weight_g)} ml
+            </div>
+          ) : isQuickCaffeine ? (
+            <div className="timeline-kcal-num" style={{ color: 'var(--caffeine)' }}>
+              {Math.round(entry.totals.micros.caffeine_mg ?? 0)} mg
+            </div>
+          ) : (
+            <>
+              <div className="timeline-kcal-num">{Math.round(entry.totals.kcal)} kcal</div>
+              <div className="timeline-macros-tiny">
+                <span style={{ color: 'var(--protein)' }}>B{Math.round(entry.totals.protein_g)}</span>
+                <span style={{ color: 'var(--carbs)' }}>W{Math.round(entry.totals.carbs_g)}</span>
+                <span style={{ color: 'var(--fat)' }}>T{Math.round(entry.totals.fat_g)}</span>
+              </div>
+            </>
+          )}
         </div>
       </div>
     </div>
@@ -137,14 +169,30 @@ export const TimelineList: React.FC<TimelineListProps> = ({
   onSelectEntry,
   onDeleteEntry,
   onDuplicateEntry,
+  onQuickDescribe,
+  onQuickScan,
 }) => {
   if (!entries.length) {
     return (
       <div className="timeline-empty" data-testid="timeline-empty">
         <h2>Czysta oś czasu</h2>
         <p>
-          Wpisz produkt na dole (np. <em>„stek rostbef 250g usmażony na maśle”</em>) lub zeskanuj kod kreskowy.
+          Wpisz produkt albo opisz posiłek na dole — np. <em>„kanapka z szynką i masłem”</em> lub <em>„stek rostbef 250g na maśle”</em>.
         </p>
+        {(onQuickDescribe || onQuickScan) && (
+          <div className="empty-actions">
+            {onQuickDescribe && (
+              <button type="button" className="btn btn-secondary btn-sm" onClick={onQuickDescribe}>
+                Opisz posiłek
+              </button>
+            )}
+            {onQuickScan && (
+              <button type="button" className="btn btn-secondary btn-sm" onClick={onQuickScan}>
+                Skanuj kod EAN
+              </button>
+            )}
+          </div>
+        )}
       </div>
     );
   }

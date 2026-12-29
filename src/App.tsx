@@ -176,10 +176,14 @@ export const App: React.FC = () => {
     [allEntries, profile, clockMs],
   );
   const personalBoost = useMemo(() => personalBoostMap(allEntries, clockMs), [allEntries, clockMs]);
-  const temporalSuggestions = useMemo(
-    () => computeTemporalSuggestions(allEntries, clockMs, inboxItems, 5),
-    [allEntries, inboxItems, clockMs],
-  );
+  const temporalSuggestions = useMemo(() => {
+    const raw = computeTemporalSuggestions(allEntries, clockMs, inboxItems, 8);
+    const recentCutoff = clockMs - 10 * 60_000;
+    const recentlyLogged = new Set(
+      allEntries.filter((e) => e.createdAtMs >= recentCutoff || e.consumedAtMs >= recentCutoff).map((e) => e.product_id),
+    );
+    return raw.filter((s) => !recentlyLogged.has(s.product_id)).slice(0, 5);
+  }, [allEntries, inboxItems, clockMs]);
   const coOccurrenceSuggestions = useMemo(
     () => (justLoggedProductId ? computeCoOccurrenceSuggestions(allEntries, justLoggedProductId, clockMs, 3) : []),
     [allEntries, justLoggedProductId, clockMs],
@@ -569,6 +573,8 @@ export const App: React.FC = () => {
           onSelectEntry={setEditingEntry}
           onDeleteEntry={(e) => void handleDeleteEntry(e)}
           onDuplicateEntry={(e) => void handleDuplicateEntry(e)}
+          onQuickDescribe={() => setMealDescModal({ initialText: '' })}
+          onQuickScan={() => setShowBarcode(true)}
         />
       </main>
 

@@ -1,52 +1,59 @@
 /* =====================================================================
-   Kalorie PWA — OLED Precision Health Palette (iPhone 14 Plus 428×926)
-   Color science: 60-30-10 rule, Apple HIG Dark + MacroFactor + Oura:
-     - True OLED black canvas (#000000) + warm-neutral obsidian surfaces
-     - Soft white text (#F2F4F7) to prevent night-time OLED halation
-     - Semantic macro hues with zero diet-shaming red:
-         Kcal/CTA: Jade Emerald (#2AD198)  | Protein: Sapphire (#5AA9FF)
-         Carbs: Warm Amber (#F5B041)       | Fat: Amethyst (#B388FF)
-         Water: Crystal Cyan (#38BDF8)     | Caffeine: Espresso (#D99B58)
-         Danger (delete/error ONLY): Muted iOS Coral Red (#F25C5C)
+   Kalorie PWA — Apple iOS / Oura / MacroFactor OLED Design System
+   Tuned for iPhone 14 Plus (428 × 926 pt, Standalone Dark OLED PWA)
+
+   Design principles (Anti-Slop):
+     - True OLED black canvas (#000000) + warm-neutral matte graphite surfaces
+     - Matte Snow-White primary CTAs (#F4F5F7 / #0A0B0E) — zero neon glow
+     - Restrained, desaturated functional macro hues (only where meaningful)
+     - Borderless iOS navigation & hairline dividers (eliminates box-in-box)
+     - Clear typographic hierarchy (36px hero kcal, tabular-nums, >=12px min)
+     - Native iOS sheet grabber handle + 44×44pt Apple HIG tap targets
    ===================================================================== */
 
 :root {
   --bg: #000000;
-  --surface: #111317;
-  --surface-2: #1a1d24;
-  --surface-3: #242934;
+  --surface: #121316;
+  --surface-2: #1c1e23;
+  --surface-3: #282b33;
+  --hairline: rgba(255, 255, 255, 0.075);
   --border: rgba(255, 255, 255, 0.08);
   --border-strong: rgba(255, 255, 255, 0.14);
-  --text: #f2f4f7;
-  --text-muted: #9ba3b4;
-  --text-dim: #6b7487;
 
-  --kcal: #2ad198;
-  --protein: #5aa9ff;
-  --carbs: #f5b041;
-  --fat: #b388ff;
-  --water: #38bdf8;
-  --caffeine: #d99b58;
-  --danger: #f25c5c;
-  --accent: #2ad198;
-  --accent-grad: linear-gradient(180deg, #34dda2 0%, #1fbc84 100%);
-  --accent-soft: rgba(42, 209, 152, 0.14);
-  --accent-border: rgba(42, 209, 152, 0.42);
-  --accent-text-on-dark: #7ef0c4;
-  --accent-ink: #031a12;
+  --text: #f4f5f7;
+  --text-muted: #8e95a3;
+  --text-dim: #636a78;
 
-  --store-bg: rgba(90, 169, 255, 0.14);
-  --store-text: #8cc4ff;
-  --cooking-bg: rgba(245, 176, 65, 0.15);
-  --cooking-text: #f8ca74;
+  /* Matte iOS monochrome primary actions (Oura / Whoop / Apple Music style) */
+  --cta-bg: #f4f5f7;
+  --cta-ink: #0a0b0e;
+  --cta-pressed: #dcdfe5;
+
+  /* Restrained, desaturated functional nutrition palette */
+  --kcal: #34c78a;
+  --protein: #5e9eff;
+  --carbs: #e9a94b;
+  --fat: #a88bfa;
+  --water: #4fc3f7;
+  --caffeine: #c8925a;
+  --danger: #e55353;
+  --accent: #34c78a;
+
+  --store-bg: rgba(94, 158, 255, 0.12);
+  --store-text: #8bb8ff;
+  --cooking-bg: rgba(233, 169, 75, 0.13);
+  --cooking-text: #f0be6e;
+  --soft-ok-bg: rgba(52, 199, 138, 0.12);
+  --soft-ok-border: rgba(52, 199, 138, 0.34);
+  --soft-ok-text: #7be2b6;
 
   --radius-sm: 10px;
-  --radius-md: 14px;
-  --radius-lg: 20px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
 
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --bottom-bar-h: 72px;
+  --bottom-bar-h: 74px;
 }
 
 *,
@@ -67,19 +74,29 @@ body,
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif;
   font-size: 15px;
-  line-height: 1.4;
+  line-height: 1.42;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   overflow-x: hidden;
   overscroll-behavior-y: none;
 }
 
-/* Prevent iOS Safari auto-zoom on EVERY text control */
+/* Prevent iOS Safari auto-zoom on EVERY text control + hide double search clear X */
 input,
 select,
 textarea {
   font-size: 16px !important;
   font-family: inherit;
   color: var(--text);
+}
+
+input[type='search']::-webkit-search-cancel-button,
+input[type='search']::-webkit-search-decoration,
+input[type='search']::-webkit-search-results-button,
+input[type='search']::-webkit-search-results-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
 }
 
 button {
@@ -90,10 +107,12 @@ button {
   cursor: pointer;
   padding: 0;
   touch-action: manipulation;
+  transition: opacity 0.12s ease, transform 0.1s ease, background 0.15s ease;
 }
 
 button:active {
   transform: scale(0.97);
+  opacity: 0.85;
 }
 
 /* App Shell */
@@ -107,32 +126,33 @@ button:active {
   position: relative;
 }
 
-/* Sticky Top Header */
+/* Sticky Top Header — clean borderless iOS navigation */
 .top-header {
   position: sticky;
   top: 0;
   z-index: 30;
   background: rgba(0, 0, 0, 0.92);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border-bottom: 1px solid var(--border);
-  padding: calc(var(--safe-top) + 8px) 14px 10px;
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  padding: calc(var(--safe-top) + 6px) 16px 12px;
 }
 
 .top-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   margin-bottom: 10px;
 }
 
 .date-nav {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 0;
+  margin-left: -10px;
 }
 
+/* Borderless 44x44pt Apple HIG icon buttons */
 .icon-btn {
   min-width: 44px;
   min-height: 44px;
@@ -140,43 +160,55 @@ button:active {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  color: var(--text);
-  transition: background 0.15s ease, transform 0.1s ease;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
 }
 
-.icon-btn:hover {
-  background: var(--surface-2);
+.icon-btn:hover,
+.icon-btn:active {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
 }
 
 .icon-btn-sm {
-  min-width: 38px;
-  min-height: 38px;
-  border-radius: 10px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 12px;
+}
+
+.icon-btn-sheet {
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-muted);
 }
 
 .date-label-btn {
-  min-height: 38px;
-  padding: 0 10px;
+  min-height: 44px;
+  padding: 0 6px;
   border-radius: 10px;
-  font-weight: 600;
-  font-size: 15px;
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: -0.02em;
   color: var(--text);
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 
 .top-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 2px;
+  margin-right: -8px;
 }
 
 .sync-pill {
-  min-height: 34px;
-  padding: 0 10px;
+  min-height: 32px;
+  padding: 0 11px;
+  margin-right: 2px;
   border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
@@ -184,18 +216,19 @@ button:active {
   align-items: center;
   gap: 6px;
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: none;
   color: var(--text-muted);
   white-space: nowrap;
 }
 
 .sync-dot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--text-dim);
 }
 .sync-pill.synced .sync-dot { background: var(--kcal); }
+.sync-pill.synced { color: var(--text); }
 .sync-pill.syncing .sync-dot { background: var(--protein); animation: pulse 1s infinite; }
 .sync-pill.offline .sync-dot { background: var(--carbs); }
 .sync-pill.auth_required .sync-dot { background: var(--carbs); }
@@ -206,77 +239,115 @@ button:active {
   50% { opacity: 0.35; }
 }
 
-/* Compact Macro Summary Card */
+/* Hero Macro Summary Card — borderless matte obsidian with 36px glanceable kcal */
 .macro-card {
   width: 100%;
   text-align: left;
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  padding: 10px 12px;
+  border: none;
+  border-radius: 18px;
+  padding: 14px 16px 13px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 11px;
 }
 
 .kcal-row {
   display: flex;
-  align-items: baseline;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 8px;
 }
 
+.kcal-hero-block {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.kcal-hero-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
 .kcal-main {
-  font-size: 22px;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', system-ui, sans-serif;
+  font-size: 36px;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  line-height: 1.02;
+  letter-spacing: -0.035em;
   font-variant-numeric: tabular-nums;
+  color: var(--text);
 }
 
 .kcal-target {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text-muted);
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.kcal-remaining {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  margin-top: 2px;
+}
+
+.kcal-remaining.over {
+  color: var(--carbs);
 }
 
 .kcal-expand-hint {
   font-size: 12px;
+  font-weight: 600;
   color: var(--text-muted);
+  background: var(--surface-2);
+  padding: 6px 10px;
+  border-radius: 999px;
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  align-self: flex-start;
 }
 
 .bar-track {
   width: 100%;
-  height: 6px;
+  height: 5px;
   border-radius: 999px;
   background: var(--surface-3);
   overflow: hidden;
 }
 
+.bar-track-lg {
+  height: 7px;
+}
+
 .bar-fill {
   height: 100%;
   border-radius: 999px;
-  transition: width 0.25s ease;
+  transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .macros-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
+  gap: 12px;
 }
 
 .macro-mini {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
 }
 
 .macro-mini-head {
   display: flex;
   justify-content: space-between;
-  font-size: 12px;
+  align-items: baseline;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -285,37 +356,53 @@ button:active {
 }
 
 .macro-mini-head span {
-  color: var(--text-muted);
+  font-size: 12px;
+  color: var(--text-dim);
 }
 
-/* Expandable Micronutrient Drawer */
+/* Expandable Micronutrient Drawer — clean matte sheet */
 .micro-panel {
-  margin-top: 8px;
+  margin-top: 10px;
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  padding: 12px;
-  max-height: 52dvh;
+  border: none;
+  border-radius: 18px;
+  padding: 14px;
+  max-height: 50dvh;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
 }
 
+/* Balanced 3-column quick hydration/caffeine bar (no awkward 2+1 wrapping!) */
 .quick-hydra-row {
-  display: flex;
-  gap: 6px;
-  margin-bottom: 12px;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.hydra-pill {
+  min-height: 40px;
+  padding: 0 8px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
 }
 
 .chip-btn {
-  min-height: 36px;
-  padding: 6px 12px;
+  min-height: 38px;
+  padding: 6px 13px;
   border-radius: 999px;
   background: var(--surface-2);
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   font-size: 13px;
   font-weight: 500;
-  color: var(--text);
+  color: var(--text-muted);
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -323,33 +410,33 @@ button:active {
 }
 
 .chip-btn.active {
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
-  color: var(--accent-text-on-dark);
+  background: var(--cta-bg);
+  border-color: transparent;
+  color: var(--cta-ink);
+  font-weight: 600;
 }
 
 .chip-xs {
-  min-height: 30px;
-  padding: 4px 10px;
+  min-height: 34px;
+  padding: 5px 11px;
   font-size: 12px;
 }
 
 .ingredient-card {
   background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  padding: 10px 12px;
+  border: none;
+  border-radius: 16px;
+  padding: 12px 13px;
   display: flex;
   flex-direction: column;
 }
 
 .micro-section-title {
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
   color: var(--text-dim);
-  margin: 10px 0 6px;
+  margin: 14px 0 8px;
 }
 
 .micro-grid {
@@ -360,133 +447,151 @@ button:active {
 
 .micro-item {
   background: var(--surface-2);
-  border-radius: 10px;
-  padding: 7px 9px;
+  border-radius: 12px;
+  padding: 9px 10px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
 }
 
 .micro-item-top {
   display: flex;
   justify-content: space-between;
   font-size: 12px;
+  font-weight: 500;
   gap: 4px;
 }
 
 .micro-item-val {
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 /* Main Content Area */
 .main-content {
   flex: 1;
-  padding: 10px 14px calc(var(--bottom-bar-h) + var(--safe-bottom) + 28px);
+  padding: 6px 16px calc(var(--bottom-bar-h) + var(--safe-bottom) + 28px);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
 }
 
 /* Smart Suggestions Strip */
 .suggestions-block {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .suggestions-label {
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font-size: 12px;
+  font-weight: 600;
   color: var(--text-dim);
   display: flex;
   align-items: center;
   gap: 6px;
+  padding-left: 2px;
 }
 
 .suggestions-scroll {
   display: flex;
   gap: 8px;
   overflow-x: auto;
-  padding-bottom: 4px;
+  padding-bottom: 2px;
   scrollbar-width: none;
 }
 .suggestions-scroll::-webkit-scrollbar { display: none; }
 
 .suggestion-chip {
   flex: 0 0 auto;
-  min-height: 44px;
-  padding: 6px 12px;
-  border-radius: 12px;
+  min-height: 48px;
+  padding: 8px 13px;
+  border-radius: 14px;
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: none;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
   text-align: left;
-  max-width: 220px;
+  max-width: 224px;
+  gap: 1px;
 }
 
 .suggestion-chip.cooccurrence {
-  border-color: rgba(56, 189, 248, 0.4);
-  background: rgba(56, 189, 248, 0.08);
+  background: rgba(94, 158, 255, 0.11);
 }
 
 .suggestion-chip.fridge {
-  border-color: rgba(16, 185, 129, 0.35);
-  background: rgba(16, 185, 129, 0.08);
+  background: var(--soft-ok-bg);
 }
 
 .suggestion-title {
   font-size: 13px;
   font-weight: 600;
+  color: var(--text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 195px;
+  max-width: 198px;
 }
 
 .suggestion-sub {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
-/* Chronological Timeline */
+/* Chronological Timeline — iOS grouped card with crisp hairline dividers (zero box-in-box!) */
 .timeline {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  background: var(--surface);
+  border-radius: 18px;
+  overflow: hidden;
 }
 
 .timeline-empty {
   text-align: center;
-  padding: 42px 20px;
+  padding: 56px 20px 36px;
   color: var(--text-muted);
-  border: 1px dashed var(--border);
-  border-radius: var(--radius-lg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
 }
 
 .timeline-empty h2 {
-  margin: 0 0 6px;
-  font-size: 16px;
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   color: var(--text);
 }
 
 .timeline-empty p {
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text-muted);
+  max-width: 300px;
+}
+
+.empty-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+  flex-wrap: wrap;
+  justify-content: center;
 }
 
 .swipe-row-wrap {
   position: relative;
-  border-radius: var(--radius-md);
   overflow: hidden;
   background: var(--surface);
+}
+
+.swipe-row-wrap + .swipe-row-wrap {
+  border-top: 1px solid var(--hairline);
 }
 
 .swipe-bg {
@@ -495,44 +600,43 @@ button:active {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 18px;
+  padding: 0 20px;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   pointer-events: none;
+  background: #0d0e11;
 }
 
 .swipe-bg-dup {
-  color: #7dd3fc;
+  color: var(--protein);
 }
 
 .swipe-bg-del {
-  color: #fca5a5;
+  color: var(--danger);
 }
 
 .timeline-card {
   position: relative;
   z-index: 1;
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  padding: 11px 12px;
+  padding: 13px 15px;
   display: grid;
-  grid-template-columns: 48px 1fr auto;
-  gap: 10px;
+  grid-template-columns: 44px 1fr auto;
+  gap: 12px;
   align-items: center;
   touch-action: pan-y;
   transition: transform 0.16s ease;
 }
 
+/* Typographic timestamp — no boxy gray rectangle! */
 .timeline-time {
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
-  color: var(--text-muted);
-  background: var(--surface-2);
-  border-radius: 8px;
-  padding: 5px 4px;
-  text-align: center;
+  color: var(--text-dim);
+  text-align: left;
+  align-self: flex-start;
+  padding-top: 2px;
 }
 
 .timeline-info {
@@ -543,8 +647,9 @@ button:active {
 }
 
 .timeline-name {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -555,7 +660,7 @@ button:active {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   font-size: 12px;
   color: var(--text-muted);
 }
@@ -563,10 +668,10 @@ button:active {
 .badge {
   display: inline-flex;
   align-items: center;
-  padding: 1px 6px;
+  padding: 2px 7px;
   border-radius: 6px;
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 500;
   background: var(--surface-2);
   color: var(--text-muted);
 }
@@ -584,23 +689,28 @@ button:active {
 .timeline-kcal {
   text-align: right;
   font-variant-numeric: tabular-nums;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
 }
 
 .timeline-kcal-num {
   font-size: 15px;
   font-weight: 700;
+  letter-spacing: -0.01em;
   color: var(--text);
 }
 
 .timeline-macros-tiny {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted);
   display: flex;
-  gap: 5px;
+  gap: 6px;
   justify-content: flex-end;
 }
 
-/* Bottom Thumb-Zone Control Bar */
+/* Bottom Thumb-Zone Control Bar — floating iOS pill feel */
 .bottom-bar {
   position: fixed;
   left: 50%;
@@ -610,10 +720,10 @@ button:active {
   max-width: 520px;
   z-index: 40;
   background: rgba(0, 0, 0, 0.94);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border-top: 1px solid var(--border);
-  padding: 10px 12px calc(max(10px, var(--safe-bottom)));
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border-top: 1px solid var(--hairline);
+  padding: 10px 14px calc(max(12px, var(--safe-bottom)));
   display: flex;
   align-items: center;
   gap: 8px;
@@ -631,21 +741,27 @@ button:active {
   height: 46px;
   border-radius: 14px;
   background: var(--surface-2);
-  border: 1px solid var(--border-strong);
-  padding: 0 38px 0 14px;
+  border: 1px solid transparent;
+  padding: 0 42px 0 14px;
   color: var(--text);
   outline: none;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.search-input::placeholder {
+  color: var(--text-dim);
 }
 
 .search-input:focus {
-  border-color: var(--accent);
+  background: var(--surface);
+  border-color: var(--border-strong);
 }
 
 .search-clear-btn {
   position: absolute;
   right: 4px;
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 38px;
   border-radius: 10px;
   display: inline-flex;
   align-items: center;
@@ -662,65 +778,66 @@ button:active {
   align-items: center;
   justify-content: center;
   background: var(--surface-2);
-  border: 1px solid var(--border-strong);
+  border: none;
   color: var(--text);
 }
 
 .thumb-btn.primary {
-  background: var(--accent-grad);
-  border-color: transparent;
-  color: var(--accent-ink);
+  background: var(--cta-bg);
+  color: var(--cta-ink);
   font-weight: 700;
-  box-shadow: 0 4px 16px rgba(42, 209, 152, 0.22);
 }
 
-/* Live Search Results Overlay above Bottom Bar */
+/* Live Search Results Overlay — 100% opaque OLED black so background NEVER bleeds through */
 .search-overlay {
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
-  bottom: calc(66px + max(10px, var(--safe-bottom)));
-  top: calc(var(--safe-top) + 60px);
+  bottom: calc(68px + max(12px, var(--safe-bottom)));
+  top: calc(var(--safe-top) + 54px);
   width: 100%;
   max-width: 520px;
   z-index: 38;
-  background: rgba(0, 0, 0, 0.96);
-  backdrop-filter: blur(12px);
+  background: #000000;
   display: flex;
   flex-direction: column;
-  padding: 10px 14px;
+  padding: 12px 16px;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
 }
 
 .nl-banner {
-  background: var(--accent-soft);
-  border: 1px solid var(--accent-border);
-  border-radius: 12px;
-  padding: 8px 12px;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 14px;
+  padding: 10px 12px;
   margin-bottom: 10px;
   font-size: 13px;
-  color: var(--accent-text-on-dark);
+  color: var(--text);
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   align-items: center;
 }
 
+.nl-banner strong {
+  color: var(--kcal);
+}
+
 .result-row {
   width: 100%;
   text-align: left;
-  padding: 11px 10px;
-  border-bottom: 1px solid var(--border);
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--hairline);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  min-height: 54px;
+  gap: 12px;
+  min-height: 58px;
 }
 
 .result-row:active {
-  background: var(--surface-2);
+  background: var(--surface);
 }
 
 .result-main {
@@ -729,8 +846,9 @@ button:active {
 }
 
 .result-name {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--text);
 }
 
@@ -740,7 +858,8 @@ button:active {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-top: 2px;
+  margin-top: 3px;
+  align-items: center;
 }
 
 .result-kcal {
@@ -749,15 +868,28 @@ button:active {
   white-space: nowrap;
 }
 
-/* Bottom Sheet Modal */
+/* Bottom Sheet Modal — native iOS sheet with grabber handle & subtle spring motion */
 .sheet-backdrop {
   position: fixed;
   inset: 0;
   z-index: 60;
   background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   display: flex;
   align-items: flex-end;
   justify-content: center;
+  animation: fadeIn 0.16s ease-out;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes sheetUp {
+  from { transform: translateY(24px); opacity: 0.92; }
+  to { transform: translateY(0); opacity: 1; }
 }
 
 .sheet {
@@ -765,17 +897,31 @@ button:active {
   max-width: 520px;
   max-height: 92dvh;
   background: var(--surface);
-  border-top: 1px solid var(--border-strong);
-  border-radius: 22px 22px 0 0;
+  border-top: 1px solid var(--hairline);
+  border-radius: 24px 24px 0 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  padding-bottom: max(12px, var(--safe-bottom));
+  padding-bottom: max(14px, var(--safe-bottom));
+  position: relative;
+  animation: sheetUp 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Iconic iOS bottom sheet grabber pill */
+.sheet::before {
+  content: '';
+  display: block;
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  margin: 9px auto 2px;
+  flex-shrink: 0;
 }
 
 .sheet-header {
-  padding: 14px 16px 10px;
-  border-bottom: 1px solid var(--border);
+  padding: 6px 16px 12px;
+  border-bottom: 1px solid var(--hairline);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -786,30 +932,31 @@ button:active {
   margin: 0;
   font-size: 17px;
   font-weight: 700;
+  letter-spacing: -0.02em;
   line-height: 1.25;
 }
 
 .sheet-body {
-  padding: 14px 16px;
+  padding: 16px;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 .sheet-footer {
-  padding: 10px 16px 4px;
-  border-top: 1px solid var(--border);
+  padding: 12px 16px 4px;
+  border-top: 1px solid var(--hairline);
   display: flex;
   gap: 8px;
 }
 
-/* Form controls */
+/* Form controls — matte borderless fill that softly highlights on focus */
 .field {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
 }
 
 .field label {
@@ -822,24 +969,30 @@ button:active {
 .select,
 .textarea {
   width: 100%;
-  min-height: 44px;
-  border-radius: 12px;
+  min-height: 46px;
+  border-radius: 13px;
   background: var(--surface-2);
-  border: 1px solid var(--border-strong);
-  padding: 9px 12px;
+  border: 1px solid transparent;
+  padding: 10px 13px;
   color: var(--text);
   outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.input::placeholder,
+.textarea::placeholder {
+  color: var(--text-dim);
 }
 
 .textarea {
-  min-height: 88px;
+  min-height: 84px;
   resize: vertical;
 }
 
 .input:focus,
 .select:focus,
 .textarea:focus {
-  border-color: var(--accent);
+  border-color: var(--border-strong);
 }
 
 .grid-2 {
@@ -854,43 +1007,44 @@ button:active {
   gap: 8px;
 }
 
-/* Segmented Control */
+/* Native iOS Segmented Control */
 .segmented {
   display: grid;
   grid-template-columns: 1fr 1fr;
   background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 12px;
+  border: none;
+  border-radius: 13px;
   padding: 3px;
   gap: 3px;
 }
 
 .segmented button {
   min-height: 40px;
-  border-radius: 9px;
+  border-radius: 10px;
   font-size: 13px;
   font-weight: 600;
   color: var(--text-muted);
 }
 
 .segmented button.active {
-  background: var(--accent-grad);
-  color: var(--accent-ink);
+  background: var(--cta-bg);
+  color: var(--cta-ink);
 }
 
 .pill-wrap {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 7px;
 }
 
-/* Buttons */
+/* Buttons — 1 matte white primary CTA per screen */
 .btn {
-  min-height: 46px;
-  padding: 0 16px;
-  border-radius: 13px;
+  min-height: 48px;
+  padding: 0 18px;
+  border-radius: 14px;
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -899,41 +1053,45 @@ button:active {
 }
 
 .btn-primary {
-  background: var(--accent-grad);
-  color: var(--accent-ink);
-  box-shadow: 0 4px 16px rgba(42, 209, 152, 0.18);
+  background: var(--cta-bg);
+  color: var(--cta-ink);
+  font-weight: 700;
+}
+
+.btn-primary:active {
+  background: var(--cta-pressed);
 }
 
 .btn-primary:disabled {
-  opacity: 0.45;
-  box-shadow: none;
+  opacity: 0.35;
 }
 
 .btn-secondary {
   background: var(--surface-2);
-  border: 1px solid var(--border-strong);
+  border: none;
   color: var(--text);
 }
 
 .btn-danger {
-  background: rgba(242, 92, 92, 0.15);
-  border: 1px solid rgba(242, 92, 92, 0.4);
-  color: #fca5a5;
+  background: rgba(229, 83, 83, 0.14);
+  border: none;
+  color: #f89696;
 }
 
 .btn-sm {
-  min-height: 36px;
-  padding: 0 12px;
+  min-height: 40px;
+  padding: 0 14px;
   font-size: 13px;
   width: auto;
+  border-radius: 12px;
 }
 
 /* Breakdown Box */
 .breakdown-card {
   background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 10px 12px;
+  border: none;
+  border-radius: 16px;
+  padding: 13px 14px;
   font-size: 13px;
 }
 
@@ -941,20 +1099,23 @@ button:active {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
   width: 100%;
+  text-align: left;
   font-weight: 600;
-  color: var(--text);
-  min-height: 32px;
+  font-size: 13px;
+  color: var(--text-muted);
+  min-height: 36px;
 }
 
 .breakdown-rows {
   margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  border-top: 1px solid var(--hairline);
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  font-size: 12px;
+  gap: 6px;
+  font-size: 13px;
   color: var(--text-muted);
 }
 
@@ -965,30 +1126,66 @@ button:active {
   font-variant-numeric: tabular-nums;
 }
 
-/* Toast (Undo delete, Sync notice) */
+.breakdown-row strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* Collapsible iOS Disclosure Group (for Advanced Settings) */
+.disclosure-card {
+  background: var(--surface-2);
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.disclosure-summary {
+  list-style: none;
+  padding: 13px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+  min-height: 46px;
+}
+.disclosure-summary::-webkit-details-marker { display: none; }
+
+.disclosure-body {
+  padding: 0 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-top: 1px solid var(--hairline);
+  padding-top: 12px;
+}
+
+/* Toast (Undo delete) */
 .toast {
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
-  bottom: calc(78px + max(10px, var(--safe-bottom)));
+  bottom: calc(82px + max(12px, var(--safe-bottom)));
   z-index: 70;
-  background: #1c212c;
+  background: var(--surface-2);
   border: 1px solid var(--border-strong);
-  border-radius: 14px;
+  border-radius: 16px;
   padding: 10px 14px;
   display: flex;
   align-items: center;
   gap: 12px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.75);
   max-width: calc(100vw - 28px);
 }
 
 .toast-undo {
-  color: var(--accent-text-on-dark);
+  color: var(--cta-ink);
   font-weight: 700;
-  padding: 6px 10px;
-  border-radius: 8px;
-  background: var(--accent-soft);
+  font-size: 13px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: var(--cta-bg);
 }
 
 /* Scanner video */
@@ -997,9 +1194,8 @@ button:active {
   width: 100%;
   aspect-ratio: 4 / 3;
   background: #050608;
-  border-radius: 16px;
+  border-radius: 18px;
   overflow: hidden;
-  border: 1px solid var(--border-strong);
 }
 
 .scanner-video-box video {
@@ -1011,48 +1207,59 @@ button:active {
 .scanner-reticle {
   position: absolute;
   inset: 22% 10%;
-  border: 2px solid var(--accent);
-  border-radius: 12px;
-  box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.35);
+  border: 2px solid var(--cta-bg);
+  border-radius: 14px;
+  box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.42);
   pointer-events: none;
 }
 
 .alert-box {
-  border-radius: 12px;
-  padding: 10px 12px;
+  border-radius: 13px;
+  padding: 10px 13px;
   font-size: 13px;
   background: var(--cooking-bg);
-  border: 1px solid rgba(245, 176, 65, 0.35);
   color: var(--cooking-text);
 }
 
 .alert-box.danger {
-  background: rgba(242, 92, 92, 0.13);
-  border-color: rgba(242, 92, 92, 0.4);
-  color: #fca5a5;
+  background: rgba(229, 83, 83, 0.14);
+  color: #f89696;
 }
 
 .alert-box.success {
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
-  color: var(--accent-text-on-dark);
+  background: var(--soft-ok-bg);
+  color: var(--soft-ok-text);
 }
 
 .stat-card {
   background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 10px 12px;
+  border: none;
+  border-radius: 16px;
+  padding: 13px 14px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
+}
+
+/* Distinct elevated matte surface for controls nested inside cards */
+.stat-card .input,
+.stat-card .textarea,
+.stat-card .select,
+.stat-card .btn-secondary,
+.ingredient-card .input,
+.ingredient-card .btn-secondary,
+.ingredient-card .chip-btn:not(.active),
+.disclosure-body .input,
+.disclosure-body .textarea,
+.disclosure-body .btn-secondary {
+  background: var(--surface-3);
 }
 
 /* Google Sign-In button matching official GIS look */
 .gsi-material-button {
   width: 100%;
-  min-height: 46px;
-  border-radius: 13px;
+  min-height: 48px;
+  border-radius: 14px;
   background: #ffffff;
   color: #1f1f1f;
   font-weight: 600;

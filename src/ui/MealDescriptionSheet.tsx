@@ -309,7 +309,7 @@ export const MealDescriptionSheet: React.FC<{
               Wpisz naturalnie — rozbijemy na składniki z bazy i policzymy makro
             </div>
           </div>
-          <button type="button" className="icon-btn icon-btn-sm" aria-label="Zamknij" onClick={onClose}>
+          <button type="button" className="icon-btn icon-btn-sheet" aria-label="Zamknij" onClick={onClose}>
             <CloseIcon />
           </button>
         </div>
@@ -329,7 +329,7 @@ export const MealDescriptionSheet: React.FC<{
             />
             <button
               type="button"
-              className="btn btn-primary btn-sm"
+              className={`btn ${hasAnalyzed ? 'btn-secondary' : 'btn-primary'} btn-sm`}
               style={{ width: '100%' }}
               disabled={analyzing || description.trim().length < 2}
               onClick={() => void analyzeText(description)}
@@ -580,17 +580,17 @@ export const MealDescriptionSheet: React.FC<{
           {rows.length > 0 && (
             <div className="breakdown-card" data-testid="meal-total-summary">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 4 }}>
-                <span style={{ fontSize: 22, fontWeight: 800, color: 'var(--kcal)' }} data-testid="meal-total-kcal">
+                <span style={{ fontSize: 24, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--text)' }} data-testid="meal-total-kcal">
                   {Math.round(combinedTotals.kcal)} kcal
                 </span>
-                <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-                  <strong style={{ color: 'var(--protein)' }}>B {Math.round(combinedTotals.protein_g * 10) / 10}g</strong> ·{' '}
-                  <strong style={{ color: 'var(--carbs)' }}>W {Math.round(combinedTotals.carbs_g * 10) / 10}g</strong> ·{' '}
-                  <strong style={{ color: 'var(--fat)' }}>T {Math.round(combinedTotals.fat_g * 10) / 10}g</strong>
+                <span style={{ fontSize: 13, color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>
+                  <strong style={{ color: 'var(--protein)' }}>B {Math.round(combinedTotals.protein_g)}g</strong> ·{' '}
+                  <strong style={{ color: 'var(--carbs)' }}>W {Math.round(combinedTotals.carbs_g)}g</strong> ·{' '}
+                  <strong style={{ color: 'var(--fat)' }}>T {Math.round(combinedTotals.fat_g)}g</strong>
                 </span>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                Łączna waga: <strong>{totalWeightG}g</strong> · Błonnik {Math.round(combinedTotals.fiber_g * 10) / 10}g · Potas {Math.round(combinedTotals.micros.potassium_mg ?? 0)}mg
+                Łączna waga: <strong>{totalWeightG}g</strong> · Błonnik {Math.round(combinedTotals.fiber_g)}g · Potas {Math.round(combinedTotals.micros.potassium_mg ?? 0)}mg
               </div>
             </div>
           )}

@@ -146,20 +146,36 @@ export const MacroHeader: React.FC<MacroHeaderProps> = ({
         data-testid="macro-summary-toggle"
       >
         <div className="kcal-row">
-          <div>
-            <span className="kcal-main" data-testid="total-kcal">{Math.round(totals.kcal)}</span>
-            <span className="kcal-target"> / {t.kcal} kcal</span>
+          <div className="kcal-hero-block">
+            <div className="kcal-hero-line">
+              <span className="kcal-main" data-testid="total-kcal">{Math.round(totals.kcal)}</span>
+              <span className="kcal-target"> / {t.kcal} kcal</span>
+            </div>
+            {(() => {
+              const rem = Math.round(t.kcal - totals.kcal);
+              return (
+                <span className={`kcal-remaining ${rem < 0 ? 'over' : ''}`}>
+                  {rem >= 0 ? `Zostało ${rem.toLocaleString('pl-PL')} kcal` : `Ponad cel o ${Math.abs(rem).toLocaleString('pl-PL')} kcal`}
+                </span>
+              );
+            })()}
           </div>
           <span className="kcal-expand-hint">
-            Mikro & woda
+            Mikro
             <span style={{ display: 'inline-flex', transform: expanded ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s' }}>
               <ChevronDownIcon />
             </span>
           </span>
         </div>
 
-        <div className="bar-track">
-          <div className="bar-fill" style={{ width: `${pct(totals.kcal, t.kcal)}%`, background: 'var(--kcal)' }} />
+        <div className="bar-track bar-track-lg">
+          <div
+            className="bar-fill"
+            style={{
+              width: `${pct(totals.kcal, t.kcal)}%`,
+              background: totals.kcal > t.kcal * 1.05 ? 'var(--carbs)' : 'var(--kcal)',
+            }}
+          />
         </div>
 
         <div className="macros-grid">
@@ -198,14 +214,14 @@ export const MacroHeader: React.FC<MacroHeaderProps> = ({
       {expanded && (
         <section className="micro-panel" aria-label="Panel mikroskładników" data-testid="micro-panel">
           <div className="quick-hydra-row">
-            <button type="button" className="chip-btn" onClick={() => onQuickWater(250)} data-testid="quick-water-250">
-              +250 ml wody
+            <button type="button" className="hydra-pill" onClick={() => onQuickWater(250)} data-testid="quick-water-250">
+              +250 ml
             </button>
-            <button type="button" className="chip-btn" onClick={() => onQuickWater(500)}>
-              +500 ml wody
+            <button type="button" className="hydra-pill" onClick={() => onQuickWater(500)}>
+              +500 ml
             </button>
-            <button type="button" className="chip-btn" onClick={() => onQuickCaffeine(80, 'Espresso')} data-testid="quick-caffeine-80">
-              +Espresso (80 mg)
+            <button type="button" className="hydra-pill" onClick={() => onQuickCaffeine(80, 'Espresso')} data-testid="quick-caffeine-80">
+              +Espresso
             </button>
           </div>
 
@@ -239,7 +255,7 @@ export const MacroHeader: React.FC<MacroHeaderProps> = ({
             </div>
             <div className="micro-item">
               <div className="micro-item-top">
-                <span>Cukry / Nasycone</span>
+                <span>Cukry / Nas.</span>
                 <span className="micro-item-val">{Math.round(totals.sugars_g)}g / {Math.round(totals.saturated_fat_g)}g</span>
               </div>
             </div>
@@ -252,16 +268,23 @@ export const MacroHeader: React.FC<MacroHeaderProps> = ({
               const ref = k === 'sodium_mg' ? t.sodium_max_mg : (EU_RWS[k] ?? 0);
               const p = ref > 0 ? pct(val, ref) : 0;
               const over = k === 'sodium_mg' && val > ref;
+              const reached = k !== 'sodium_mg' && ref > 0 && val / ref >= 0.8;
               return (
                 <div key={k} className="micro-item">
                   <div className="micro-item-top">
                     <span>{MICRO_LABELS_PL[k]}</span>
                     <span className="micro-item-val">
-                      {val >= 10 ? Math.round(val) : Math.round(val * 10) / 10} {microUnit(k)} {ref > 0 ? `(${Math.round((val / ref) * 100)}%)` : ''}
+                      {val >= 10 ? Math.round(val) : Math.round(val * 10) / 10} {microUnit(k)} {ref > 0 ? `· ${Math.round((val / ref) * 100)}%` : ''}
                     </span>
                   </div>
                   <div className="bar-track">
-                    <div className="bar-fill" style={{ width: `${p}%`, background: over ? 'var(--danger)' : 'var(--protein)' }} />
+                    <div
+                      className="bar-fill"
+                      style={{
+                        width: `${p}%`,
+                        background: over ? 'var(--danger)' : reached ? 'var(--kcal)' : 'rgba(142, 149, 163, 0.55)',
+                      }}
+                    />
                   </div>
                 </div>
               );
@@ -274,16 +297,23 @@ export const MacroHeader: React.FC<MacroHeaderProps> = ({
               const val = totals.micros[k] ?? 0;
               const ref = EU_RWS[k] ?? 0;
               const p = ref > 0 ? pct(val, ref) : 0;
+              const reached = ref > 0 && val / ref >= 0.8;
               return (
                 <div key={k} className="micro-item">
                   <div className="micro-item-top">
                     <span>{MICRO_LABELS_PL[k]}</span>
                     <span className="micro-item-val">
-                      {val >= 10 ? Math.round(val) : Math.round(val * 100) / 100} {microUnit(k)} {ref > 0 ? `(${Math.round((val / ref) * 100)}%)` : ''}
+                      {val >= 10 ? Math.round(val) : Math.round(val * 10) / 10} {microUnit(k)} {ref > 0 ? `· ${Math.round((val / ref) * 100)}%` : ''}
                     </span>
                   </div>
                   <div className="bar-track">
-                    <div className="bar-fill" style={{ width: `${p}%`, background: 'var(--kcal)' }} />
+                    <div
+                      className="bar-fill"
+                      style={{
+                        width: `${p}%`,
+                        background: reached ? 'var(--kcal)' : 'rgba(142, 149, 163, 0.55)',
+                      }}
+                    />
                   </div>
                 </div>
               );
@@ -291,8 +321,8 @@ export const MacroHeader: React.FC<MacroHeaderProps> = ({
           </div>
 
           {estimatedCount > 0 && (
-            <p style={{ fontSize: 11, color: 'var(--text-dim)', margin: '10px 0 0' }}>
-              * {estimatedCount} z {entries.length} wpisów korzysta z oznaczonej estymacji mikroskładników na bazie kategorii USDA (`estimated`).
+            <p style={{ fontSize: 12, color: 'var(--text-dim)', margin: '12px 0 0' }}>
+              {estimatedCount} z {entries.length} wpisów używa szacowanych mikroskładników z bazy USDA.
             </p>
           )}
         </section>

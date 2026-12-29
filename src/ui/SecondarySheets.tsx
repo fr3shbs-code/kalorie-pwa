@@ -867,55 +867,43 @@ export const SettingsSheet: React.FC<{
     }
   };
 
+  const authStatusPl: Record<AuthState['status'], string> = {
+    unconfigured: 'Brak konfiguracji',
+    signed_out: 'Rozłączono',
+    authenticating: 'Łączenie...',
+    signed_in: 'Połączono',
+    expired: 'Wymaga odświeżenia',
+    error: 'Błąd połączenia',
+  };
+
   return (
     <div className="sheet-backdrop" onClick={onClose} data-testid="settings-sheet">
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-header">
-          <h2 className="sheet-title">Google Drive i Ustawienia</h2>
-          <button type="button" className="icon-btn icon-btn-sm" aria-label="Zamknij" onClick={onClose}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <h2 className="sheet-title">Ustawienia</h2>
+            <span className="badge" data-testid="app-version-badge">v7</span>
+          </div>
+          <button type="button" className="icon-btn icon-btn-sheet" aria-label="Zamknij" onClick={onClose}>
             <CloseIcon />
           </button>
         </div>
 
         <div className="sheet-body">
-          {/* Google Drive GIS section */}
+          {/* 1. Google Drive Sync section (clean user-facing copy, Polish status) */}
           <div className="stat-card" style={{ gap: 10 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <strong>Google Drive (100% Client-Side)</strong>
-              <span className="badge">{authState.status}</span>
+              <strong>Google Drive</strong>
+              <span
+                className="badge"
+                style={authState.status === 'signed_in' ? { background: 'var(--soft-ok-bg)', color: 'var(--soft-ok-text)' } : undefined}
+              >
+                {authStatusPl[authState.status]}
+              </span>
             </div>
-            <p style={{ margin: 0, fontSize: 12, color: 'var(--text-muted)' }}>
-              Dane zapisują się w folderze <code>/PersonalEcosystem/</code> na Twoim Dysku Google. Sesja zostaje aktywna po odświeżeniu do wygaśnięcia (1h), a potem odświeżysz ją 1 tapnięciem na górnym pasku.
+            <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted)' }}>
+              Wszystkie wpisy zapisują się lokalnie na telefonie i automatycznie synchronizują z Twoim Dyskiem Google.
             </p>
-            <div className="field">
-              <label htmlFor="google-client-id">Google OAuth Client ID (Web)</label>
-              <div style={{ display: 'flex', gap: 6 }}>
-                <input
-                  id="google-client-id"
-                  className="input"
-                  placeholder="xxxxx.apps.googleusercontent.com"
-                  value={clientId}
-                  onChange={(e) => {
-                    setClientId(e.target.value);
-                    setClientIdSaved(false);
-                  }}
-                  onBlur={() => {
-                    if (clientId.trim() && clientId.trim() !== authState.clientId) {
-                      void persistClientId(clientId);
-                    }
-                  }}
-                  data-testid="input-client-id"
-                />
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => void persistClientId(clientId)}
-                  data-testid="btn-save-client-id"
-                >
-                  {clientIdSaved ? 'Zapisano ✓' : 'Zapisz'}
-                </button>
-              </div>
-            </div>
 
             {authState.errorMessage && <div className="alert-box danger">{authState.errorMessage}</div>}
             {syncStatus.lastError && <div className="alert-box danger">{syncStatus.lastError}</div>}
@@ -946,42 +934,53 @@ export const SettingsSheet: React.FC<{
               </div>
             )}
 
+            <div className="field" style={{ marginTop: 2 }}>
+              <label htmlFor="google-client-id">Identyfikator klienta Google (Client ID)</label>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <input
+                  id="google-client-id"
+                  className="input"
+                  placeholder="xxxxx.apps.googleusercontent.com"
+                  value={clientId}
+                  onChange={(e) => {
+                    setClientId(e.target.value);
+                    setClientIdSaved(false);
+                  }}
+                  onBlur={() => {
+                    if (clientId.trim() && clientId.trim() !== authState.clientId) {
+                      void persistClientId(clientId);
+                    }
+                  }}
+                  data-testid="input-client-id"
+                />
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => void persistClientId(clientId)}
+                  data-testid="btn-save-client-id"
+                >
+                  {clientIdSaved ? 'Zapisano ✓' : 'Zapisz'}
+                </button>
+              </div>
+            </div>
+
             <div className="grid-2">
               <button type="button" className="btn btn-secondary btn-sm" style={{ width: '100%' }} onClick={() => void onCreateBackup()} disabled={authState.status !== 'signed_in'}>
-                Backup na Drive
+                Kopia na Drive
               </button>
               <button type="button" className="btn btn-secondary btn-sm" style={{ width: '100%' }} onClick={() => void onExportJson()}>
-                Eksportuj JSON
+                Eksportuj dane
               </button>
             </div>
 
             <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-              Kolejka offline: <strong>{syncStatus.pendingCount}</strong> · Ostatni sync:{' '}
+              Oczekujące zmiany: <strong>{syncStatus.pendingCount}</strong> · Ostatnia synchronizacja:{' '}
               {syncStatus.lastSyncedAtMs ? new Date(syncStatus.lastSyncedAtMs).toLocaleTimeString('pl-PL') : 'brak'}
             </div>
           </div>
 
-          {/* IntegrationInbox manual import */}
-          <div className="stat-card" style={{ gap: 8 }}>
-            <strong>IntegrationInbox („Co masz w lodówce”)</strong>
-            <p style={{ margin: 0, fontSize: 12, color: 'var(--text-muted)' }}>
-              Automatycznie wczytuje <code>/PersonalEcosystem/IntegrationInbox/recent-purchases.json</code> z przyszłej aplikacji zakupowej lub wklej paczkę JSON ręcznie:
-            </p>
-            <textarea
-              className="textarea"
-              placeholder='{"schemaVersion":"1.0.0","kind":"shopping-app/purchases","batch_id":"b1","producer":"shopping-app","createdAtMs":1766900000000,"items":[...]}'
-              value={inboxJson}
-              onChange={(e) => setInboxJson(e.target.value)}
-              data-testid="inbox-json-input"
-            />
-            {inboxMsg && <div className="alert-box success">{inboxMsg}</div>}
-            <button type="button" className="btn btn-secondary btn-sm" disabled={!inboxJson.trim()} onClick={handleImportInbox} data-testid="btn-import-inbox">
-              Importuj zakupy do lodówki
-            </button>
-          </div>
-
-          {/* Daily targets */}
-          <div className="stat-card" style={{ gap: 8 }}>
+          {/* 2. Daily targets — right at top level where users expect it */}
+          <div className="stat-card" style={{ gap: 10 }}>
             <strong>Cele dzienne</strong>
             <div className="grid-2">
               <div className="field">
@@ -1067,6 +1066,7 @@ export const SettingsSheet: React.FC<{
             <button
               type="button"
               className="btn btn-primary btn-sm"
+              style={{ width: '100%' }}
               onClick={() => void commitTargets()}
               data-testid="btn-save-targets"
             >
@@ -1074,31 +1074,54 @@ export const SettingsSheet: React.FC<{
             </button>
           </div>
 
-          {/* iOS Safari RAM & Sharded Catalog Diagnostics */}
-          {memStats && (
-            <div className="stat-card" style={{ fontSize: 12, color: 'var(--text-muted)', gap: 6 }} data-testid="memory-diagnostics">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <strong style={{ color: 'var(--text)' }}>Diagnostyka RAM & Shardingu</strong>
-                <span className="badge" data-testid="app-version-badge">v6</span>
+          {/* 3. Advanced / Technical disclosure (IntegrationInbox + RAM/Shard diagnostics) */}
+          <details className="disclosure-card" data-testid="advanced-settings">
+            <summary className="disclosure-summary" data-testid="advanced-settings-summary">
+              <span>Zaawansowane</span>
+              <span style={{ fontSize: 12, color: 'var(--text-muted)', whiteSpace: 'nowrap', flexShrink: 0 }}>Integracje i diagnostyka ›</span>
+            </summary>
+            <div className="disclosure-body">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <strong style={{ fontSize: 13 }}>Integracja z aplikacją zakupową („Co masz w lodówce”)</strong>
+                <p style={{ margin: 0, fontSize: 12, color: 'var(--text-muted)' }}>
+                  Wczytuje ostatnie zakupy z Google Drive (IntegrationInbox) lub pozwala wkleić paczkę JSON ręcznie:
+                </p>
+                <textarea
+                  className="textarea"
+                  placeholder="Wklej paczkę JSON z aplikacji zakupowej..."
+                  value={inboxJson}
+                  onChange={(e) => setInboxJson(e.target.value)}
+                  data-testid="inbox-json-input"
+                />
+                {inboxMsg && <div className="alert-box success">{inboxMsg}</div>}
+                <button type="button" className="btn btn-secondary btn-sm" disabled={!inboxJson.trim()} onClick={handleImportInbox} data-testid="btn-import-inbox">
+                  Importuj zakupy do lodówki
+                </button>
               </div>
-              <span>Produkty w katalogu: <strong>{manifestTotal?.toLocaleString('pl-PL') ?? '—'}</strong></span>
-              <span>
-                RAM (LRU): <strong>{(memStats.inMemoryBytes / 1024).toFixed(0)} KB</strong> / {(memStats.maxRamBytes / 1024 / 1024).toFixed(0)} MB
-                {' '}(search: {memStats.inMemoryShards.search}, details: {memStats.inMemoryShards.details}, ean: {memStats.inMemoryShards.ean})
-              </span>
-              <span>
-                IndexedDB cache: <strong>{(memStats.idbShardBytes / 1024).toFixed(0)} KB</strong> / {(memStats.maxIdbBytes / 1024 / 1024).toFixed(0)} MB ({memStats.idbShardCount} shardów)
-              </span>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                style={{ width: '100%', marginTop: 4 }}
-                onClick={() => void handleForceAppUpdate()}
-              >
-                Odśwież wersję aplikacji (bez utraty danych)
-              </button>
+
+              {memStats && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, color: 'var(--text-muted)', paddingTop: 10, borderTop: '1px solid var(--hairline)' }} data-testid="memory-diagnostics">
+                  <strong style={{ color: 'var(--text)', fontSize: 13 }}>Pamięć i baza produktów</strong>
+                  <span>Produkty w bazie: <strong>{manifestTotal?.toLocaleString('pl-PL') ?? '—'}</strong></span>
+                  <span>
+                    RAM (LRU): <strong>{(memStats.inMemoryBytes / 1024).toFixed(0)} KB</strong> / {(memStats.maxRamBytes / 1024 / 1024).toFixed(0)} MB
+                    {' '}(search: {memStats.inMemoryShards.search}, details: {memStats.inMemoryShards.details}, ean: {memStats.inMemoryShards.ean})
+                  </span>
+                  <span>
+                    IndexedDB cache: <strong>{(memStats.idbShardBytes / 1024).toFixed(0)} KB</strong> / {(memStats.maxIdbBytes / 1024 / 1024).toFixed(0)} MB ({memStats.idbShardCount} shardów)
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    style={{ width: '100%', marginTop: 6 }}
+                    onClick={() => void handleForceAppUpdate()}
+                  >
+                    Odśwież wersję aplikacji (bez utraty danych)
+                  </button>
+                </div>
+              )}
             </div>
-          )}
+          </details>
         </div>
       </div>
     </div>
