@@ -243,15 +243,52 @@ test.describe('iPhone 14 Plus (428x926) Chronological OLED PWA', () => {
     await search.fill('jeżyny');
     await expect(rows.first()).toContainText('Jeżyny (świeże)');
 
-    // Close search, edit daily calorie target in Settings, verify v5 badge, reload page, verify both persisted!
+    // Close search, edit daily calorie target in Settings, verify v6 badge, reload page, verify both persisted!
     await page.getByRole('button', { name: 'Wyczyść wyszukiwanie' }).click();
     await page.getByTestId('btn-settings').click();
-    await expect(page.getByTestId('app-version-badge')).toHaveText('v5');
+    await expect(page.getByTestId('app-version-badge')).toHaveText('v6');
     await page.getByTestId('target-kcal-input').fill('2150');
     await page.getByTestId('btn-save-targets').click();
     await page.getByTestId('settings-sheet').getByRole('button', { name: 'Zamknij' }).click();
 
     await page.reload();
     await expect(page.getByTestId('macro-summary-toggle')).toContainText('525 / 2150 kcal');
+  });
+
+  test('describe multi-ingredient Polish meal (sandwich with sopocka ham, butter & poznańska roll) + 1-tap extra butter -> timeline', async ({ page }) => {
+    await page.goto('/');
+
+    const search = page.getByTestId('search-input');
+    await search.click();
+    await search.fill('Kanapka z 2 plastrami szynki sopockiej kawałkiem masła i bułka poznańska');
+
+    // Automatically detects multi-ingredient meal description and highlights 1-tap analyzer button
+    await page.getByTestId('btn-open-meal-desc-from-search').click();
+    await expect(page.getByTestId('meal-description-sheet')).toBeVisible();
+
+    // Wait for all 3 ingredients to resolve from the Polish catalog
+    const rows = page.getByTestId('meal-ingredient-row');
+    await expect(rows).toHaveCount(3);
+    const listText = await page.getByTestId('meal-ingredients-list').innerText();
+    expect(listText).toContain('Szynka sopocka');
+    expect(listText).toContain('Masło (ekstra 82%)');
+    expect(listText).toContain('Bułka poznańska');
+
+    const kcalBeforeExtra = parseInt(await page.getByTestId('meal-total-kcal').innerText(), 10);
+    // 40g szynka sopocka (~58) + 10g masło (~75) + 75g bułka poznańska (~206) ≈ 338 kcal
+    expect(kcalBeforeExtra).toBeGreaterThan(300);
+    expect(kcalBeforeExtra).toBeLessThan(380);
+
+    // Tap 1-tap "+ Masło 5g (cienko)" quick extra -> stacks butter +5g (+37 kcal)
+    await page.getByTestId('quick-extra-pl_maslo_ekstra-5').click();
+    const kcalAfterExtra = parseInt(await page.getByTestId('meal-total-kcal').innerText(), 10);
+    expect(kcalAfterExtra).toBeGreaterThan(kcalBeforeExtra + 30);
+
+    // Log meal onto chronological timeline
+    await page.getByTestId('btn-confirm-meal-desc').click();
+    await expect(page.getByTestId('timeline-entry')).toHaveCount(1);
+    await expect(page.getByTestId('timeline-entry').first()).toContainText('Kanapka');
+    await expect(page.getByTestId('timeline-entry').first()).toContainText('szynki sopockiej');
+    await expect(page.getByTestId('total-kcal')).toHaveText(String(kcalAfterExtra));
   });
 });

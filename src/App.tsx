@@ -24,6 +24,7 @@ import {
   computeTemporalSuggestions,
   personalBoostMap,
 } from './engines/habits/habits';
+import { isMultiIngredientDescription } from './engines/nlp/mealParser';
 import { parsePolishNaturalLanguage, type ParsedNLEntry } from './engines/nlp/parser';
 import type { SearchResult } from './engines/search/search';
 import { applyProductOverride } from './storage/catalogRepo';
@@ -33,6 +34,7 @@ import type { SyncStatus } from './sync/syncEngine';
 import { BarcodeModal } from './ui/BarcodeModal';
 import { BarcodeIcon, CloseIcon, PlusIcon } from './ui/Icons';
 import { MacroHeader } from './ui/MacroHeader';
+import { MealDescriptionSheet } from './ui/MealDescriptionSheet';
 import { ProductLogSheet } from './ui/ProductLogSheet';
 import {
   CompositeMealSheet,
@@ -87,6 +89,7 @@ export const App: React.FC = () => {
   const [showBarcode, setShowBarcode] = useState(false);
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [customModal, setCustomModal] = useState<{ ean?: string; name?: string } | null>(null);
+  const [mealDescModal, setMealDescModal] = useState<{ initialText: string } | null>(null);
   const [showComposite, setShowComposite] = useState(false);
   const [showTrends, setShowTrends] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -585,20 +588,67 @@ export const App: React.FC = () => {
             </div>
           )}
 
-          {/* Always-visible 1-tap action to describe & log user's own dish or product */}
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            style={{ width: '100%', marginBottom: 8, justifyContent: 'flex-start' }}
-            data-testid="btn-add-custom-from-search"
-            onClick={() => {
-              const typed = query.trim();
-              setSearchFocused(false);
-              setCustomModal({ name: typed });
-            }}
-          >
-            + Opisz i dodaj własne danie / produkt{query.trim() ? `: „${query.trim()}”` : ''}
-          </button>
+          {/* Smart 1-tap Meal Description Analyzer (highlighted automatically for multi-ingredient sentences!) */}
+          {isMultiIngredientDescription(query) ? (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              style={{ width: '100%', marginBottom: 8, justifyContent: 'flex-start', textAlign: 'left', padding: '8px 12px', height: 'auto', minHeight: 44 }}
+              data-testid="btn-open-meal-desc-from-search"
+              onClick={() => {
+                const typed = query.trim();
+                setSearchFocused(false);
+                setMealDescModal({ initialText: typed });
+              }}
+            >
+              Rozbij posiłek na składniki i policz makro: „{query.trim()}”
+            </button>
+          ) : (
+            <div className="grid-2" style={{ marginBottom: 8, gap: 6 }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                style={{ width: '100%', fontSize: 12 }}
+                data-testid="btn-open-meal-desc-from-search"
+                onClick={() => {
+                  const typed = query.trim();
+                  setSearchFocused(false);
+                  setMealDescModal({ initialText: typed });
+                }}
+              >
+                Opisz posiłek (składniki)
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                style={{ width: '100%', fontSize: 12 }}
+                data-testid="btn-add-custom-from-search"
+                onClick={() => {
+                  const typed = query.trim();
+                  setSearchFocused(false);
+                  setCustomModal({ name: typed });
+                }}
+              >
+                + Własne (ręcznie)
+              </button>
+            </div>
+          )}
+
+          {isMultiIngredientDescription(query) && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              style={{ width: '100%', marginBottom: 8, justifyContent: 'flex-start' }}
+              data-testid="btn-add-custom-from-search"
+              onClick={() => {
+                const typed = query.trim();
+                setSearchFocused(false);
+                setCustomModal({ name: typed });
+              }}
+            >
+              + Lub wpisz ręcznie własne makro{query.trim() ? `: „${query.trim()}”` : ''}
+            </button>
+          )}
 
           {query.trim().length > 0 && query.trim().length < 2 && (
             <p style={{ color: 'var(--text-dim)', fontSize: 13, margin: '4px 0' }}>Wpisz jeszcze przynajmniej jedną literę...</p>
@@ -720,11 +770,22 @@ export const App: React.FC = () => {
                 className="btn btn-primary"
                 onClick={() => {
                   setShowAddMenu(false);
+                  setMealDescModal({ initialText: query.trim() });
+                }}
+                data-testid="menu-describe-meal"
+              >
+                Opisz posiłek (np. kanapka z szynką i masłem)
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => {
+                  setShowAddMenu(false);
                   setCustomModal({ name: query.trim() });
                 }}
                 data-testid="menu-custom-product"
               >
-                + Opisz i dodaj własne danie / produkt
+                + Własne danie / produkt (wpisz makro ręcznie)
               </button>
               <button
                 type="button"
@@ -833,6 +894,50 @@ export const App: React.FC = () => {
             } else {
               setSelectedProduct({ product, hasOverride: false, source: 'search' });
             }
+          }}
+        />
+      )}
+
+      {/* Natural-Language Meal Description Sheet ("Opisz posiłek") */}
+      {mealDescModal !== null && (
+        <MealDescriptionSheet
+          catalog={catalog}
+          initialText={mealDescModal.initialText}
+          onClose={() => setMealDescModal(null)}
+          onLogMeal={async ({ name, description, time, totalWeightG, totals, ingredients, saveAsComposite }) => {
+            let compositeId: string | undefined;
+            if (saveAsComposite) {
+              const savedMeal = await diary.saveCompositeMeal({
+                name,
+                ingredients,
+                total_weight_g: totalWeightG,
+                totals,
+              });
+              compositeId = savedMeal.meal_id;
+              await sync.enqueueMutation('composite_meals');
+            }
+            const firstPid = ingredients[0]?.product_id ?? 'meal_described';
+            await diary.addEntry({
+              date: activeDate,
+              time,
+              product_id: compositeId ?? firstPid,
+              ean: null,
+              name,
+              brand: `${ingredients.length} składników`,
+              store: null,
+              entered_weight_g: totalWeightG,
+              eaten_weight_g: totalWeightG,
+              note: description,
+              totals,
+              micros_source: 'mixed',
+              composite_meal_id: compositeId,
+              source: 'nl',
+            });
+            setQuery('');
+            setJustLoggedProductId(compositeId ?? firstPid);
+            await sync.enqueueMutation('monthly_log', activeDate.slice(0, 7));
+            await sync.enqueueMutation('habits');
+            await reloadLocal();
           }}
         />
       )}

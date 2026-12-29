@@ -341,6 +341,134 @@ const SEEDS: StapleSeed[] = [
     micros: { vitamin_b9_ug: 479, iron_mg: 6.51, magnesium_mg: 47, phosphorus_mg: 281, potassium_mg: 677, zinc_mg: 3.27, vitamin_b1_mg: 0.873, vitamin_b6_mg: 0.54, sodium_mg: 6, water_g: 8.3 },
     portions: [{ label: '1 porcja sucha (80g)', grams: 80, isDefault: true }],
   },
+
+  // Klasyczne polskie pieczywo, wędliny, tłuszcze i dodatki kanapkowe (IŻŻ / USDA)
+  {
+    id: 'pl_bulka_poznanska', name: 'Bułka poznańska (pszenna)', aliases: ['poznańska', 'poznanska', 'bułka poznańska', 'bulka poznanska', 'bułka', 'bulka'],
+    category: 'bakery', kcal: 274, p: 8.1, c: 56.5, sug: 2.4, fib: 2.3, f: 1.8, sat: 0.4, salt: 1.2,
+    micros: { iron_mg: 1.8, calcium_mg: 35, magnesium_mg: 22, potassium_mg: 120, vitamin_b1_mg: 0.15, vitamin_b3_mg: 1.7, sodium_mg: 480, water_g: 31.0 },
+    portions: [{ label: '1 bułka (75g)', grams: 75, isDefault: true }, { label: '1/2 bułki (38g)', grams: 38 }, { label: '2 bułki (150g)', grams: 150 }],
+  },
+  {
+    id: 'pl_chleb_zytni', name: 'Chleb żytni (razowy)', aliases: ['chleb', 'chleb żytni', 'chleb zytni', 'chleb razowy', 'chleb pszenno żytni', 'kromka chleba'],
+    category: 'bakery', kcal: 223, p: 5.6, c: 45.6, sug: 2.8, fib: 8.4, f: 1.7, sat: 0.3, salt: 1.25,
+    micros: { magnesium_mg: 48, iron_mg: 2.3, potassium_mg: 240, phosphorus_mg: 155, zinc_mg: 1.3, vitamin_b1_mg: 0.18, sodium_mg: 500, water_g: 41.0 },
+    portions: [{ label: '1 kromka (35g)', grams: 35, isDefault: true }, { label: '2 kromki (70g)', grams: 70 }, { label: '3 kromki (105g)', grams: 105 }],
+  },
+  {
+    id: 'pl_szynka_sopocka', name: 'Szynka sopocka (polędwica wędzona)', aliases: ['szynka sopocka', 'polędwica sopocka', 'poledwica sopocka', 'sopocka', 'szynka wieprzowa', 'szynka'],
+    category: 'meat_poultry', kcal: 145, p: 20.5, c: 1.0, sug: 0.6, fib: 0, f: 6.5, sat: 2.4, salt: 2.3,
+    micros: { vitamin_b1_mg: 0.55, vitamin_b3_mg: 4.5, vitamin_b6_mg: 0.38, vitamin_b12_ug: 0.9, zinc_mg: 2.1, iron_mg: 1.1, potassium_mg: 310, phosphorus_mg: 230, selenium_ug: 28, sodium_mg: 920, water_g: 69.0 },
+    portions: [{ label: '1 plaster (20g)', grams: 20 }, { label: '2 plastry (40g)', grams: 40, isDefault: true }, { label: '3 plastry (60g)', grams: 60 }],
+  },
+  {
+    id: 'pl_szynka_drobiowa', name: 'Szynka z piersi kurczaka / indyka', aliases: ['szynka z kurczaka', 'szynka z indyka', 'szynka drobiowa', 'polędwica z indyka', 'wędlina drobiowa'],
+    category: 'meat_poultry', kcal: 102, p: 19.2, c: 1.2, sug: 0.8, fib: 0, f: 2.2, sat: 0.7, salt: 2.1,
+    micros: { vitamin_b3_mg: 6.5, vitamin_b6_mg: 0.42, vitamin_b12_ug: 0.4, potassium_mg: 285, phosphorus_mg: 215, selenium_ug: 24, zinc_mg: 1.1, sodium_mg: 840, water_g: 74.5 },
+    portions: [{ label: '1 plaster (20g)', grams: 20 }, { label: '2 plastry (40g)', grams: 40, isDefault: true }, { label: '3 plastry (60g)', grams: 60 }],
+  },
+  {
+    id: 'pl_boczek_wedzony', name: 'Boczek (wędzony parzony)', aliases: ['boczek', 'boczek wędzony', 'bekon'],
+    category: 'meat_poultry', cooking_category: 'pork_loin', kcal: 330, p: 14.5, c: 0.8, sug: 0.4, fib: 0, f: 30.0, sat: 11.5, salt: 2.5,
+    micros: { vitamin_b1_mg: 0.35, vitamin_b3_mg: 3.8, vitamin_b12_ug: 0.8, zinc_mg: 1.9, phosphorus_mg: 170, potassium_mg: 230, selenium_ug: 22, sodium_mg: 1000, water_g: 52.0 },
+    portions: [{ label: '1 plaster (20g)', grams: 20, isDefault: true }, { label: '2 plastry (40g)', grams: 40 }, { label: '50g', grams: 50 }],
+  },
+  {
+    id: 'pl_maslo_ekstra', name: 'Masło (ekstra 82%)', aliases: ['masło', 'maslo', 'masło ekstra', 'maslo ekstra', 'masełko'],
+    category: 'fats_oils', kcal: 748, p: 0.7, c: 0.7, sug: 0.7, fib: 0, f: 82.5, sat: 53.0, salt: 0.03,
+    micros: { vitamin_a_ug: 684, vitamin_d_ug: 0.9, vitamin_e_mg: 2.3, vitamin_k_ug: 7.0, calcium_mg: 24, potassium_mg: 24, sodium_mg: 11, water_g: 15.8 },
+    portions: [{ label: 'Cienko / 1 łyżeczka (5g)', grams: 5 }, { label: '1 kawałek / porcja (10g)', grams: 10, isDefault: true }, { label: 'Grubo (15g)', grams: 15 }, { label: '1 łyżka (20g)', grams: 20 }],
+  },
+  {
+    id: 'pl_oliwa', name: 'Oliwa (z oliwek Extra Virgin)', aliases: ['oliwa', 'oliwa z oliwek'],
+    category: 'fats_oils', kcal: 884, p: 0, c: 0, sug: 0, fib: 0, f: 100.0, sat: 13.8, salt: 0,
+    micros: { vitamin_e_mg: 14.35, vitamin_k_ug: 60.2, iron_mg: 0.56, potassium_mg: 1, sodium_mg: 2, water_g: 0 },
+    portions: [{ label: '1 łyżeczka (5g)', grams: 5 }, { label: '1 łyżka (10g)', grams: 10, isDefault: true }, { label: '2 łyżki (20g)', grams: 20 }],
+  },
+  {
+    id: 'pl_olej_rzepakowy', name: 'Olej (rzepakowy)', aliases: ['olej', 'olej roślinny', 'olej słonecznikowy'],
+    category: 'fats_oils', kcal: 884, p: 0, c: 0, sug: 0, fib: 0, f: 100.0, sat: 7.4, salt: 0,
+    micros: { vitamin_e_mg: 17.5, vitamin_k_ug: 71.3, sodium_mg: 0, water_g: 0 },
+    portions: [{ label: '1 łyżeczka (5g)', grams: 5 }, { label: '1 łyżka (10g)', grams: 10, isDefault: true }],
+  },
+  {
+    id: 'pl_ser_gouda', name: 'Ser żółty (Gouda)', aliases: ['ser żółty', 'ser zolty', 'ser gouda', 'gouda', 'ser edamski', 'ser cheddar', 'ser'],
+    category: 'dairy', kcal: 356, p: 24.9, c: 2.2, sug: 0.5, fib: 0, f: 27.4, sat: 17.6, salt: 2.0,
+    micros: { calcium_mg: 700, phosphorus_mg: 546, vitamin_a_ug: 165, vitamin_b12_ug: 1.54, vitamin_b2_mg: 0.33, zinc_mg: 3.9, selenium_ug: 14.5, potassium_mg: 121, sodium_mg: 819, water_g: 41.5 },
+    portions: [{ label: '1 plaster (22g)', grams: 22, isDefault: true }, { label: '2 plastry (44g)', grams: 44 }, { label: '30g', grams: 30 }],
+  },
+  {
+    id: 'pl_serek_smietankowy', name: 'Serek śmietankowy (do smarowania)', aliases: ['serek śmietankowy', 'serek smietankowy', 'serek kremowy', 'almette', 'philadelphia', 'serek kanapkowy'],
+    category: 'dairy', kcal: 245, p: 6.2, c: 3.8, sug: 3.5, fib: 0, f: 23.0, sat: 15.2, salt: 0.85,
+    micros: { calcium_mg: 98, vitamin_a_ug: 230, vitamin_b2_mg: 0.19, phosphorus_mg: 105, potassium_mg: 130, sodium_mg: 340, water_g: 65.0 },
+    portions: [{ label: '1 łyżeczka (10g)', grams: 10 }, { label: '1 porcja na kanapkę (20g)', grams: 20, isDefault: true }, { label: '30g', grams: 30 }],
+  },
+  {
+    id: 'pl_majonez', name: 'Majonez (klasyczny)', aliases: ['majonez', 'majonez winiary', 'majonez kielecki'],
+    category: 'sauces_condiments', kcal: 680, p: 1.0, c: 2.2, sug: 1.8, fib: 0, f: 74.0, sat: 6.5, salt: 1.25,
+    micros: { vitamin_e_mg: 11.5, vitamin_k_ug: 65, sodium_mg: 500, potassium_mg: 20, water_g: 21.0 },
+    portions: [{ label: '1 łyżeczka (8g)', grams: 8 }, { label: '1 łyżka (15g)', grams: 15, isDefault: true }, { label: '2 łyżki (30g)', grams: 30 }],
+  },
+  {
+    id: 'pl_ketchup', name: 'Ketchup (pomidorowy)', aliases: ['ketchup', 'keczup'],
+    category: 'sauces_condiments', kcal: 101, p: 1.2, c: 24.5, sug: 21.0, fib: 0.5, f: 0.2, sat: 0.0, salt: 2.1,
+    micros: { potassium_mg: 315, vitamin_c_mg: 5, vitamin_a_ug: 26, sodium_mg: 850, water_g: 70.0 },
+    portions: [{ label: '1 łyżka (15g)', grams: 15, isDefault: true }, { label: '2 łyżki (30g)', grams: 30 }],
+  },
+  {
+    id: 'pl_musztarda', name: 'Musztarda (sarepska / stołowa)', aliases: ['musztarda'],
+    category: 'sauces_condiments', kcal: 95, p: 4.5, c: 7.5, sug: 4.5, fib: 3.3, f: 4.8, sat: 0.3, salt: 2.4,
+    micros: { selenium_ug: 32, magnesium_mg: 48, potassium_mg: 150, sodium_mg: 960, water_g: 80.0 },
+    portions: [{ label: '1 łyżeczka (10g)', grams: 10, isDefault: true }, { label: '1 łyżka (20g)', grams: 20 }],
+  },
+  {
+    id: 'pl_pomidor', name: 'Pomidor (świeży)', aliases: ['pomidor', 'pomidory', 'pomidorek', 'pomidorki koktajlowe'],
+    category: 'vegetables', kcal: 18, p: 0.9, c: 3.9, sug: 2.6, fib: 1.2, f: 0.2, sat: 0.0, salt: 0.01,
+    micros: { vitamin_c_mg: 13.7, vitamin_a_ug: 42, vitamin_k_ug: 7.9, potassium_mg: 237, vitamin_b9_ug: 15, magnesium_mg: 11, sodium_mg: 5, water_g: 94.5 },
+    portions: [{ label: '2 plastry (30g)', grams: 30 }, { label: '1/2 pomidora (75g)', grams: 75 }, { label: '1 średni pomidor (150g)', grams: 150, isDefault: true }],
+  },
+  {
+    id: 'pl_ogorek', name: 'Ogórek (świeży, zielony)', aliases: ['ogórek', 'ogorek', 'ogórek świeży', 'ogórek szklarniowy'],
+    category: 'vegetables', kcal: 15, p: 0.7, c: 3.6, sug: 1.7, fib: 0.5, f: 0.1, sat: 0.0, salt: 0.01,
+    micros: { vitamin_k_ug: 16.4, vitamin_c_mg: 2.8, potassium_mg: 147, magnesium_mg: 13, calcium_mg: 16, sodium_mg: 2, water_g: 95.2 },
+    portions: [{ label: '4 plastry (30g)', grams: 30, isDefault: true }, { label: '1/2 ogórka (90g)', grams: 90 }, { label: '100g', grams: 100 }],
+  },
+  {
+    id: 'pl_ogorek_kiszony', name: 'Ogórek kiszony', aliases: ['ogórek kiszony', 'ogorek kiszony', 'ogórki kiszone'],
+    category: 'vegetables', kcal: 12, p: 0.6, c: 2.1, sug: 0.8, fib: 1.0, f: 0.2, sat: 0.0, salt: 1.9,
+    micros: { vitamin_k_ug: 40, vitamin_c_mg: 3.0, potassium_mg: 110, calcium_mg: 28, sodium_mg: 760, water_g: 94.5 },
+    portions: [{ label: '1 sztuka (60g)', grams: 60, isDefault: true }, { label: '2 sztuki (120g)', grams: 120 }],
+  },
+  {
+    id: 'pl_jajko', name: 'Jajko (kurze, klasa M/L)', aliases: ['jajko', 'jajka', 'jajo', 'jajecznica'],
+    category: 'eggs', kcal: 143, p: 12.6, c: 0.7, sug: 0.4, fib: 0, f: 9.5, sat: 3.1, salt: 0.35,
+    micros: { vitamin_b12_ug: 0.89, vitamin_d_ug: 2.0, vitamin_a_ug: 160, vitamin_b2_mg: 0.457, vitamin_b5_mg: 1.53, selenium_ug: 30.7, phosphorus_mg: 198, iron_mg: 1.75, zinc_mg: 1.29, potassium_mg: 138, calcium_mg: 56, sodium_mg: 142, water_g: 76.2 },
+    portions: [{ label: '1 jajko (56g)', grams: 56 }, { label: '2 jajka (112g)', grams: 112, isDefault: true }, { label: '3 jajka (168g)', grams: 168 }],
+  },
+  {
+    id: 'pl_platki_owsiane', name: 'Płatki owsiane (górskie)', aliases: ['płatki owsiane', 'platki owsiane', 'owsianka'],
+    category: 'grains_pasta', cooking_category: 'groats_buckwheat', kcal: 379, p: 13.2, c: 67.7, sug: 1.0, fib: 10.1, f: 6.5, sat: 1.1, salt: 0.01,
+    micros: { magnesium_mg: 138, phosphorus_mg: 410, potassium_mg: 362, iron_mg: 4.25, zinc_mg: 3.64, vitamin_b1_mg: 0.46, vitamin_b5_mg: 1.12, copper_mg: 0.39, sodium_mg: 6, water_g: 10.8 },
+    portions: [{ label: '1 łyżka (10g)', grams: 10 }, { label: '1 porcja (60g)', grams: 60, isDefault: true }, { label: '100g', grams: 100 }],
+  },
+  {
+    id: 'pl_mleko_2', name: 'Mleko (krowie 2%)', aliases: ['mleko', 'mleko 2%', 'mleko 3.2%'],
+    category: 'dairy', kcal: 50, p: 3.3, c: 4.8, sug: 4.8, fib: 0, f: 2.0, sat: 1.25, salt: 0.12,
+    micros: { calcium_mg: 120, vitamin_b12_ug: 0.53, vitamin_b2_mg: 0.185, phosphorus_mg: 92, potassium_mg: 140, vitamin_a_ug: 55, sodium_mg: 47, water_g: 89.2 },
+    portions: [{ label: 'Do kawy (50ml)', grams: 50 }, { label: '1 szklanka (250ml)', grams: 250, isDefault: true }],
+  },
+  {
+    id: 'pl_banan', name: 'Banan (świeży, bez skórki)', aliases: ['banan', 'banany'],
+    category: 'fruits', kcal: 89, p: 1.1, c: 22.8, sug: 12.2, fib: 2.6, f: 0.3, sat: 0.1, salt: 0.0,
+    micros: { potassium_mg: 358, vitamin_b6_mg: 0.367, vitamin_c_mg: 8.7, magnesium_mg: 27, vitamin_b9_ug: 20, sodium_mg: 1, water_g: 74.9 },
+    portions: [{ label: '1 średni banan (120g)', grams: 120, isDefault: true }, { label: '1/2 banana (60g)', grams: 60 }],
+  },
+  {
+    id: 'pl_jablko', name: 'Jabłko (świeże)', aliases: ['jabłko', 'jablko', 'jabłka'],
+    category: 'fruits', kcal: 52, p: 0.3, c: 13.8, sug: 10.4, fib: 2.4, f: 0.2, sat: 0.0, salt: 0.0,
+    micros: { vitamin_c_mg: 4.6, potassium_mg: 107, vitamin_k_ug: 2.2, magnesium_mg: 5, sodium_mg: 1, water_g: 85.6 },
+    portions: [{ label: '1 średnie jabłko (180g)', grams: 180, isDefault: true }],
+  },
 ];
 
 export const POLISH_STAPLE_PRODUCTS: ReadonlyMap<string, CatalogProduct> = new Map(

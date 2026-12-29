@@ -1,0 +1,629 @@
+/**
+ * Interactive Polish Meal Description Sheet ("Opisz posiłek").
+ *
+ * Lets the user describe any meal in plain Polish, e.g.:
+ *   "Kanapka z 2 plastrami szynki sopockiej kawałkiem masła i bułka poznańska"
+ * Splits it into real matched products from the 45k sharded catalog, lets the user
+ * tweak portions / butter / fat / slices with 1-tap chips (just like the steak view),
+ * swap any matched product, add 1-tap extras (+Masło, +Oliwa, +Majonez, +Ser, +Warzywa),
+ * and log the full meal onto the chronological timeline (optionally saving as a reusable
+ * Composite Meal).
+ */
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { CatalogProduct, CompositeMealIngredient, NutrientTotals } from '../contracts/types';
+import { scaleProduct, sumTotals } from '../engines/culinary/engine';
+import { parsePolishMealDescription } from '../engines/nlp/mealParser';
+import type { CatalogRepository } from '../storage/catalogRepo';
+import { nowDateAndTime } from '../storage/diaryRepo';
+import { CloseIcon } from './Icons';
+
+interface ResolvedMealRow {
+  uid: string;
+  rawFragment: string;
+  product: CatalogProduct;
+  grams: number;
+  gramsStr: string;
+  portionLabel?: string;
+  autoAddedNote?: string;
+}
+
+const QUICK_EXTRAS: { id: string; label: string; grams: number; chipLabel: string }[] = [
+  { id: 'pl_maslo_ekstra', label: '+ Masło 5g (cienko)', grams: 5, chipLabel: 'Cienko (5g)' },
+  { id: 'pl_maslo_ekstra', label: '+ Masło 10g (kawałek)', grams: 10, chipLabel: 'Kawałek (10g)' },
+  { id: 'pl_oliwa', label: '+ Oliwa 10g', grams: 10, chipLabel: '1 łyżka (10g)' },
+  { id: 'pl_majonez', label: '+ Majonez 15g', grams: 15, chipLabel: '1 łyżka (15g)' },
+  { id: 'pl_ser_gouda', label: '+ Ser żółty (22g)', grams: 22, chipLabel: '1 plaster (22g)' },
+  { id: 'pl_pomidor', label: '+ Pomidor (30g)', grams: 30, chipLabel: '2 plastry (30g)' },
+  { id: 'pl_ogorek', label: '+ Ogórek (30g)', grams: 30, chipLabel: '4 plastry (30g)' },
+  { id: 'pl_jajko', label: '+ Jajko (56g)', grams: 56, chipLabel: '1 jajko (56g)' },
+];
+
+const EXAMPLE_PROMPTS = [
+  'Kanapka z 2 plastrami szynki sopockiej kawałkiem masła i bułka poznańska',
+  'Jajecznica z 3 jajek na łyżeczce masła i 2 kromki chleba z pomidorem',
+  'Owsianka z 60g płatków owsianych, 200ml mleka i bananem',
+];
+
+function parseDec(s: string, fallback: number): number {
+  const cleaned = s.replace(/[\s\u00A0]+/g, '').replace(',', '.');
+  const m = cleaned.match(/\d+(?:\.\d+)?/);
+  const v = m ? parseFloat(m[0]) : Number.NaN;
+  return Number.isFinite(v) && v >= 0 ? v : fallback;
+}
+
+let rowSeq = 0;
+const nextUid = () => `mr_${Date.now()}_${++rowSeq}`;
+
+export const MealDescriptionSheet: React.FC<{
+  catalog: CatalogRepository;
+  initialText?: string;
+  onClose: () => void;
+  onLogMeal: (payload: {
+    name: string;
+    description: string;
+    time: string;
+    totalWeightG: number;
+    totals: NutrientTotals;
+    ingredients: CompositeMealIngredient[];
+    saveAsComposite: boolean;
+  }) => Promise<void>;
+}> = ({ catalog, initialText = '', onClose, onLogMeal }) => {
+  const [description, setDescription] = useState(initialText);
+  const [mealName, setMealName] = useState('');
+  const [time, setTime] = useState(nowDateAndTime().time);
+  const [rows, setRows] = useState<ResolvedMealRow[]>([]);
+  const [unmatched, setUnmatched] = useState<string[]>([]);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [hasAnalyzed, setHasAnalyzed] = useState(false);
+  const [saveAsComposite, setSaveAsComposite] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  // Swap product or add custom ingredient mini-search
+  const [swapUid, setSwapUid] = useState<string | null>(null);
+  const [addingExtraSearch, setAddingExtraSearch] = useState(false);
+  const [miniQuery, setMiniQuery] = useState('');
+  const [miniHits, setMiniHits] = useState<{ id: string; n: string; b?: string; s: string[]; d: string; k: number }[]>([]);
+
+  const didAutoAnalyzeRef = useRef(false);
+
+  const analyzeText = useCallback(
+    async (textToParse: string) => {
+      const trimmed = textToParse.trim();
+      if (!trimmed) return;
+      setAnalyzing(true);
+      setUnmatched([]);
+      try {
+        const parsed = parsePolishMealDescription(trimmed);
+        setMealName(parsed.mealName);
+        const resolved: ResolvedMealRow[] = [];
+        const misses: string[] = [];
+
+        for (const item of parsed.ingredients) {
+          const searchRes = await catalog.search(item.searchQuery, { limit: 6 });
+          const top =
+            (!searchRes.storeHint && searchRes.results.find((r) => r.entry.d === '__staple__')) ||
+            searchRes.results[0];
+          if (top) {
+            const full = await catalog.getProductById(top.entry.id, top.entry.d);
+            if (full) {
+              resolved.push({
+                uid: nextUid(),
+                rawFragment: item.rawFragment,
+                product: full.product,
+                grams: item.inferredGrams,
+                gramsStr: String(item.inferredGrams),
+                portionLabel: item.portionLabel,
+                autoAddedNote: item.autoAddedNote,
+              });
+              continue;
+            }
+          }
+          misses.push(item.rawFragment);
+        }
+
+        setRows(resolved);
+        setUnmatched(misses);
+        setHasAnalyzed(true);
+      } finally {
+        setAnalyzing(false);
+      }
+    },
+    [catalog],
+  );
+
+  // Auto-analyze immediately if opened with a pre-filled description from the search bar
+  useEffect(() => {
+    if (!didAutoAnalyzeRef.current && initialText.trim().length >= 3) {
+      didAutoAnalyzeRef.current = true;
+      void analyzeText(initialText);
+    }
+  }, [initialText, analyzeText]);
+
+  // Debounced mini-search for swapping or adding an ingredient from the 45k catalog
+  useEffect(() => {
+    if (!swapUid && !addingExtraSearch) {
+      setMiniHits([]);
+      return;
+    }
+    const q = miniQuery.trim();
+    if (q.length < 2) {
+      setMiniHits([]);
+      return;
+    }
+    let cancel = false;
+    const t = setTimeout(async () => {
+      const res = await catalog.search(q, { limit: 8 });
+      if (!cancel) {
+        setMiniHits(
+          res.results.map((r) => ({
+            id: r.entry.id,
+            n: r.entry.n,
+            b: r.entry.b,
+            s: r.entry.s,
+            d: r.entry.d,
+            k: r.entry.k,
+          })),
+        );
+      }
+    }, 150);
+    return () => {
+      cancel = true;
+      clearTimeout(t);
+    };
+  }, [miniQuery, swapUid, addingExtraSearch, catalog]);
+
+  const handleQuickExtra = async (extra: (typeof QUICK_EXTRAS)[number]) => {
+    const found = await catalog.getProductById(extra.id, '__staple__');
+    if (!found) return;
+    setRows((prev) => {
+      // If same staple is already in the list (e.g. tapping +Masło 5g twice), stack grams cleanly
+      const existingIdx = prev.findIndex((r) => r.product.product_id === found.product.product_id);
+      if (existingIdx >= 0) {
+        return prev.map((r, i) => {
+          if (i !== existingIdx) return r;
+          const nextG = Math.round(r.grams + extra.grams);
+          return { ...r, grams: nextG, gramsStr: String(nextG), portionLabel: `${nextG}g` };
+        });
+      }
+      return [
+        ...prev,
+        {
+          uid: nextUid(),
+          rawFragment: found.product.name,
+          product: found.product,
+          grams: extra.grams,
+          gramsStr: String(extra.grams),
+          portionLabel: extra.chipLabel,
+        },
+      ];
+    });
+    if (!mealName.trim()) setMealName('Mój posiłek');
+    setHasAnalyzed(true);
+  };
+
+  const handleSelectMiniHit = async (hit: { id: string; d: string }) => {
+    const found = await catalog.getProductById(hit.id, hit.d);
+    if (!found) return;
+    if (swapUid) {
+      setRows((prev) =>
+        prev.map((r) =>
+          r.uid === swapUid
+            ? { ...r, product: found.product }
+            : r,
+        ),
+      );
+      setSwapUid(null);
+      setMiniQuery('');
+      setMiniHits([]);
+      return;
+    }
+    if (addingExtraSearch) {
+      const defaultG = found.product.common_portions[0]?.grams ?? 100;
+      setRows((prev) => [
+        ...prev,
+        {
+          uid: nextUid(),
+          rawFragment: found.product.name,
+          product: found.product,
+          grams: defaultG,
+          gramsStr: String(defaultG),
+          portionLabel: found.product.common_portions[0]?.label,
+        },
+      ]);
+      if (!mealName.trim()) setMealName('Mój posiłek');
+      setHasAnalyzed(true);
+      setAddingExtraSearch(false);
+      setMiniQuery('');
+      setMiniHits([]);
+    }
+  };
+
+  const updateRowGrams = (uid: string, rawStr: string, label?: string) => {
+    setRows((prev) =>
+      prev.map((r) => {
+        if (r.uid !== uid) return r;
+        const parsed = parseDec(rawStr, r.grams);
+        return {
+          ...r,
+          gramsStr: rawStr,
+          grams: Math.max(0, parsed),
+          portionLabel: label,
+        };
+      }),
+    );
+  };
+
+  const ingredientCalcs = useMemo(() => {
+    return rows.map((r) => ({
+      row: r,
+      totals: scaleProduct(r.product, Math.max(0, r.grams)),
+    }));
+  }, [rows]);
+
+  const combinedTotals = useMemo(
+    () => sumTotals(ingredientCalcs.map((x) => x.totals)),
+    [ingredientCalcs],
+  );
+  const totalWeightG = useMemo(
+    () => Math.round(rows.reduce((acc, r) => acc + Math.max(0, r.grams), 0)),
+    [rows],
+  );
+
+  const handleConfirm = async () => {
+    if (!rows.length || totalWeightG <= 0 || saving) return;
+    setSaving(true);
+    try {
+      const finalName = mealName.trim() || rows[0]?.product.name || 'Opisany posiłek';
+      const finalDesc =
+        description.trim() ||
+        rows.map((r) => `${r.product.name} ${Math.round(r.grams)}g`).join(', ');
+      const ingredients: CompositeMealIngredient[] = ingredientCalcs.map(({ row, totals }) => ({
+        product_id: row.product.product_id,
+        name: row.product.name,
+        grams: Math.round(row.grams),
+        totals,
+      }));
+      navigator.vibrate?.(10);
+      await onLogMeal({
+        name: finalName,
+        description: finalDesc,
+        time,
+        totalWeightG,
+        totals: combinedTotals,
+        ingredients,
+        saveAsComposite,
+      });
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="sheet-backdrop" onClick={onClose} data-testid="meal-description-sheet">
+      <div className="sheet" onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-header">
+          <div>
+            <h2 className="sheet-title">Opisz swój posiłek</h2>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
+              Wpisz naturalnie — rozbijemy na składniki z bazy i policzymy makro
+            </div>
+          </div>
+          <button type="button" className="icon-btn icon-btn-sm" aria-label="Zamknij" onClick={onClose}>
+            <CloseIcon />
+          </button>
+        </div>
+
+        <div className="sheet-body">
+          {/* Natural Polish Description Input */}
+          <div className="field">
+            <label htmlFor="meal-desc-input">Co dokładnie zjadłeś?</label>
+            <textarea
+              id="meal-desc-input"
+              className="textarea"
+              style={{ minHeight: 74 }}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="np. Kanapka z 2 plastrami szynki sopockiej kawałkiem masła i bułka poznańska"
+              data-testid="meal-desc-input"
+            />
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              style={{ width: '100%' }}
+              disabled={analyzing || description.trim().length < 2}
+              onClick={() => void analyzeText(description)}
+              data-testid="btn-analyze-meal"
+            >
+              {analyzing ? 'Analizuję składniki...' : hasAnalyzed ? 'Przelicz opis ponownie' : 'Rozbij posiłek na składniki'}
+            </button>
+          </div>
+
+          {/* 1-tap example prompts when empty */}
+          {!hasAnalyzed && !rows.length && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div className="micro-section-title" style={{ marginTop: 0 }}>Przykłady (kliknij, aby sprawdzić)</div>
+              {EXAMPLE_PROMPTS.map((ex) => (
+                <button
+                  key={ex}
+                  type="button"
+                  className="stat-card"
+                  style={{ textAlign: 'left', cursor: 'pointer', fontSize: 13, color: 'var(--text)' }}
+                  onClick={() => {
+                    setDescription(ex);
+                    void analyzeText(ex);
+                  }}
+                >
+                  „{ex}”
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Meal title + time */}
+          {(hasAnalyzed || rows.length > 0) && (
+            <div className="grid-2">
+              <div className="field">
+                <label>Nazwa na osi czasu</label>
+                <input
+                  className="input"
+                  value={mealName}
+                  onChange={(e) => setMealName(e.target.value)}
+                  placeholder="np. Kanapka"
+                  data-testid="meal-name-input"
+                />
+              </div>
+              <div className="field">
+                <label>Godzina</label>
+                <input
+                  className="input"
+                  type="time"
+                  value={time}
+                  onChange={(e) => setTime(e.target.value)}
+                />
+              </div>
+            </div>
+          )}
+
+          {unmatched.length > 0 && (
+            <div className="alert-box">
+              Nie dopasowano automatycznie: <strong>{unmatched.join(', ')}</strong> — możesz dodać je ręcznie przyciskiem poniżej.
+            </div>
+          )}
+
+          {/* Resolved Ingredients List with 1-tap Portion Chips & Product Swap */}
+          {rows.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} data-testid="meal-ingredients-list">
+              <div className="micro-section-title" style={{ margin: 0 }}>
+                Składniki posiłku ({rows.length})
+              </div>
+
+              {ingredientCalcs.map(({ row, totals }) => {
+                const isSwapping = swapUid === row.uid;
+                return (
+                  <div key={row.uid} className="ingredient-card" data-testid="meal-ingredient-row">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)' }}>
+                          {row.product.name}
+                        </div>
+                        <div className="result-sub" style={{ marginTop: 2 }}>
+                          <span style={{ color: 'var(--kcal)', fontWeight: 700 }}>{Math.round(totals.kcal)} kcal</span>
+                          <span style={{ color: 'var(--protein)' }}>B {Math.round(totals.protein_g * 10) / 10}g</span>
+                          <span style={{ color: 'var(--carbs)' }}>W {Math.round(totals.carbs_g * 10) / 10}g</span>
+                          <span style={{ color: 'var(--fat)' }}>T {Math.round(totals.fat_g * 10) / 10}g</span>
+                          {row.product.store_tags.map((s) => (
+                            <span key={s} className="badge store">{s}</span>
+                          ))}
+                        </div>
+                        {row.autoAddedNote && (
+                          <div style={{ fontSize: 11, color: 'var(--carbs)', marginTop: 3 }}>
+                            {row.autoAddedNote}
+                          </div>
+                        )}
+                      </div>
+                      <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          style={{ minHeight: 32, padding: '0 9px', fontSize: 12 }}
+                          onClick={() => {
+                            setAddingExtraSearch(false);
+                            setSwapUid(isSwapping ? null : row.uid);
+                            setMiniQuery(isSwapping ? '' : row.product.name.split('(')[0].trim());
+                          }}
+                        >
+                          {isSwapping ? 'Anuluj' : 'Zmień'}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-danger btn-sm"
+                          style={{ minHeight: 32, padding: '0 10px' }}
+                          aria-label="Usuń składnik"
+                          onClick={() => setRows((prev) => prev.filter((x) => x.uid !== row.uid))}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Quick portion chips + exact gram input */}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
+                      <div className="pill-wrap" style={{ flex: 1 }}>
+                        {row.product.common_portions.slice(0, 3).map((pt) => (
+                          <button
+                            key={`${pt.label}-${pt.grams}`}
+                            type="button"
+                            className={`chip-btn chip-xs ${Math.abs(row.grams - pt.grams) < 1 ? 'active' : ''}`}
+                            onClick={() => updateRowGrams(row.uid, String(pt.grams), pt.label)}
+                          >
+                            {pt.label}
+                          </button>
+                        ))}
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+                        <input
+                          className="input"
+                          style={{ width: 72, minHeight: 36, padding: '4px 8px', textAlign: 'right' }}
+                          inputMode="decimal"
+                          value={row.gramsStr}
+                          onChange={(e) => updateRowGrams(row.uid, e.target.value)}
+                          aria-label={`Waga dla ${row.product.name}`}
+                        />
+                        <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>g</span>
+                      </div>
+                    </div>
+
+                    {/* Inline Swap Product Search */}
+                    {isSwapping && (
+                      <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--border)' }}>
+                        <input
+                          className="input"
+                          style={{ minHeight: 38 }}
+                          placeholder="Szukaj zamiennika z bazy (np. Szynka Lidl)..."
+                          value={miniQuery}
+                          onChange={(e) => setMiniQuery(e.target.value)}
+                        />
+                        <div style={{ maxHeight: 160, overflowY: 'auto', marginTop: 4 }}>
+                          {miniHits.map((h) => (
+                            <button
+                              key={h.id}
+                              type="button"
+                              className="result-row"
+                              style={{ minHeight: 42, padding: '6px 8px' }}
+                              onClick={() => void handleSelectMiniHit(h)}
+                            >
+                              <div className="result-main">
+                                <div style={{ fontSize: 13, fontWeight: 600 }}>{h.n}</div>
+                                <div className="result-sub">
+                                  {h.b && <span>{h.b}</span>}
+                                  {h.s.map((st) => <span key={st} className="badge store">{st}</span>)}
+                                </div>
+                              </div>
+                              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{Math.round(h.k)} kcal</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Quick 1-tap Add-ons (just like the butter/fat chips on the steak screen!) */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div className="micro-section-title" style={{ margin: 0 }}>
+              Szybkie dodatki (1-tap — masło, oliwa, sosy, dodatki)
+            </div>
+            <div className="pill-wrap" data-testid="quick-extras-bar">
+              {QUICK_EXTRAS.map((ex) => (
+                <button
+                  key={`${ex.id}-${ex.grams}`}
+                  type="button"
+                  className="chip-btn chip-xs"
+                  onClick={() => void handleQuickExtra(ex)}
+                  data-testid={`quick-extra-${ex.id}-${ex.grams}`}
+                >
+                  {ex.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                className={`chip-btn chip-xs ${addingExtraSearch ? 'active' : ''}`}
+                onClick={() => {
+                  setSwapUid(null);
+                  setAddingExtraSearch((v) => !v);
+                  setMiniQuery('');
+                }}
+                data-testid="btn-add-extra-ingredient"
+              >
+                + Inny produkt z bazy...
+              </button>
+            </div>
+
+            {addingExtraSearch && (
+              <div className="stat-card" style={{ gap: 6 }}>
+                <input
+                  className="input"
+                  style={{ minHeight: 40 }}
+                  placeholder="Wpisz składnik z bazy 45 tys. produktów..."
+                  value={miniQuery}
+                  onChange={(e) => setMiniQuery(e.target.value)}
+                />
+                <div style={{ maxHeight: 170, overflowY: 'auto' }}>
+                  {miniHits.map((h) => (
+                    <button
+                      key={h.id}
+                      type="button"
+                      className="result-row"
+                      style={{ minHeight: 42, padding: '6px 8px' }}
+                      onClick={() => void handleSelectMiniHit(h)}
+                    >
+                      <div className="result-main">
+                        <div style={{ fontSize: 13, fontWeight: 600 }}>{h.n}</div>
+                        <div className="result-sub">
+                          {h.b && <span>{h.b}</span>}
+                          {h.s.map((st) => <span key={st} className="badge store">{st}</span>)}
+                        </div>
+                      </div>
+                      <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{Math.round(h.k)} kcal</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Live Combined Meal Summary */}
+          {rows.length > 0 && (
+            <div className="breakdown-card" data-testid="meal-total-summary">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 4 }}>
+                <span style={{ fontSize: 22, fontWeight: 800, color: 'var(--kcal)' }} data-testid="meal-total-kcal">
+                  {Math.round(combinedTotals.kcal)} kcal
+                </span>
+                <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+                  <strong style={{ color: 'var(--protein)' }}>B {Math.round(combinedTotals.protein_g * 10) / 10}g</strong> ·{' '}
+                  <strong style={{ color: 'var(--carbs)' }}>W {Math.round(combinedTotals.carbs_g * 10) / 10}g</strong> ·{' '}
+                  <strong style={{ color: 'var(--fat)' }}>T {Math.round(combinedTotals.fat_g * 10) / 10}g</strong>
+                </span>
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                Łączna waga: <strong>{totalWeightG}g</strong> · Błonnik {Math.round(combinedTotals.fiber_g * 10) / 10}g · Potas {Math.round(combinedTotals.micros.potassium_mg ?? 0)}mg
+              </div>
+            </div>
+          )}
+
+          {rows.length > 0 && (
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--text-muted)' }}>
+              <input
+                type="checkbox"
+                checked={saveAsComposite}
+                onChange={(e) => setSaveAsComposite(e.target.checked)}
+                style={{ width: 18, height: 18 }}
+              />
+              Zapisz też jako stały Posiłek złożony (1-tap w przyszłości)
+            </label>
+          )}
+        </div>
+
+        <div className="sheet-footer">
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!rows.length || totalWeightG <= 0 || saving}
+            onClick={() => void handleConfirm()}
+            data-testid="btn-confirm-meal-desc"
+          >
+            {saving
+              ? 'Zapisywanie...'
+              : rows.length
+                ? `Dodaj posiłek (${Math.round(combinedTotals.kcal)} kcal)`
+                : 'Wpisz opis i rozbij składniki'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

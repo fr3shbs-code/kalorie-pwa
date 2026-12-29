@@ -1079,7 +1079,7 @@ export const SettingsSheet: React.FC<{
             <div className="stat-card" style={{ fontSize: 12, color: 'var(--text-muted)', gap: 6 }} data-testid="memory-diagnostics">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <strong style={{ color: 'var(--text)' }}>Diagnostyka RAM & Shardingu</strong>
-                <span className="badge" data-testid="app-version-badge">v5</span>
+                <span className="badge" data-testid="app-version-badge">v6</span>
               </div>
               <span>Produkty w katalogu: <strong>{manifestTotal?.toLocaleString('pl-PL') ?? '—'}</strong></span>
               <span>
