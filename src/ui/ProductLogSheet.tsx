@@ -16,7 +16,9 @@ import {
   calculateCookedNutrition,
   DONENESS_LABELS_PL,
   FAT_LABELS_PL,
+  isBreadableCategory,
   isCookableCategory,
+  isLikelyBonelessName,
   METHOD_LABELS_PL,
   toNutrientTotals,
   type CulinaryReference,
@@ -33,6 +35,7 @@ interface ProductLogSheetProps {
   nlHint?: ParsedNLEntry | null;
   learnedPref?: ProductPreference | null;
   activeDate: string;
+  today: string;
   onClose: () => void;
   onConfirmLog: (payload: {
     product: CatalogProduct;
@@ -44,7 +47,7 @@ interface ProductLogSheetProps {
     cooking?: CookingPreset & { rawWeightG: number; cookedWeightG: number; absorbedFatG: number; breadingG: number };
     totals: ReturnType<typeof toNutrientTotals>;
     source: 'search' | 'barcode' | 'nl' | 'habit' | 'cooccurrence' | 'fridge';
-  }) => void;
+  }) => Promise<void> | void;
   onSaveOverride: (productId: string, patch: ProductOverride['patch']) => Promise<void>;
   onRevertOverride: (productId: string) => Promise<void>;
   logSource: 'search' | 'barcode' | 'nl' | 'habit' | 'cooccurrence' | 'fridge';
@@ -52,6 +55,12 @@ interface ProductLogSheetProps {
 
 const FAT_OPTIONS: CookingFatType[] = ['none', 'oil', 'olive_oil', 'butter', 'lard', 'spray'];
 const DONENESS_OPTIONS: MeatDoneness[] = ['rare', 'medium_rare', 'medium', 'well_done'];
+const DRY_GRAIN_CATS = new Set(['rice_white', 'rice_brown', 'pasta', 'groats_buckwheat', 'groats_millet', 'groats_barley', 'oats']);
+
+function formatShortDatePl(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('pl-PL', { weekday: 'short', day: 'numeric', month: 'short' });
+}
 
 export const ProductLogSheet: React.FC<ProductLogSheetProps> = ({
   product,
@@ -59,6 +68,8 @@ export const ProductLogSheet: React.FC<ProductLogSheetProps> = ({
   culinaryRef,
   nlHint,
   learnedPref,
+  activeDate,
+  today,
   onClose,
   onConfirmLog,
   onSaveOverride,
@@ -85,6 +96,19 @@ export const ProductLogSheet: React.FC<ProductLogSheetProps> = ({
         ? learnedPref.preferredCooking.method
         : 'none';
 
+  const bonelessHint = isLikelyBonelessName(product.name);
+  const initialBoneIn =
+    nlHint?.boneIn !== undefined
+      ? nlHint.boneIn
+      : learnedPref?.preferredCooking?.boneIn !== undefined
+        ? learnedPref.preferredCooking.boneIn
+        : !bonelessHint && (yieldCat?.boneRefusePct ?? 0) > 0;
+
+  const initialCustomFat =
+    learnedPref?.preferredCooking?.customFatG !== undefined && Number.isFinite(learnedPref.preferredCooking.customFatG)
+      ? String(learnedPref.preferredCooking.customFatG)
+      : '';
+
   const [weightStr, setWeightStr] = useState(String(initialWeight));
   const [portionLabel, setPortionLabel] = useState<string | undefined>(defaultPortion?.label);
   const [time, setTime] = useState(nowDateAndTime().time);
@@ -103,12 +127,12 @@ export const ProductLogSheet: React.FC<ProductLogSheetProps> = ({
   const [breaded, setBreaded] = useState<boolean>(
     nlHint?.breaded ?? learnedPref?.preferredCooking?.breaded ?? false,
   );
-  const [boneIn, setBoneIn] = useState<boolean>(
-    nlHint?.boneIn ?? learnedPref?.preferredCooking?.boneIn ?? ((yieldCat?.boneRefusePct ?? 0) > 0),
-  );
-  const [customFatStr, setCustomFatStr] = useState('');
+  const [boneIn, setBoneIn] = useState<boolean>(initialBoneIn);
+  const [customFatStr, setCustomFatStr] = useState(initialCustomFat);
   const [note, setNote] = useState('');
   const [showBreakdown, setShowBreakdown] = useState(false);
+  const [convertedHint, setConvertedHint] = useState<string | null>(null);
+  const [savingLog, setSavingLog] = useState(false);
 
   // Label Override editor state (keep synced when product changes)
   const [editingLabel, setEditingLabel] = useState(false);
@@ -128,10 +152,13 @@ export const ProductLogSheet: React.FC<ProductLogSheetProps> = ({
   }, [product]);
 
   const enteredWeight = Math.max(0, parseFloat(weightStr.replace(',', '.')) || 0);
-  const customFatG = parseFloat(customFatStr.replace(',', '.')) || undefined;
+  const parsedCustomFat = customFatStr.trim() === '' ? Number.NaN : parseFloat(customFatStr.replace(',', '.'));
+  const customFatG = Number.isFinite(parsedCustomFat) && parsedCustomFat >= 0 ? parsedCustomFat : undefined;
 
   const supportsFat = method === 'pan_fry' || method === 'air_fryer' || method === 'oven_bake' || method === 'grill';
-  const supportsBreading = method === 'pan_fry' || method === 'air_fryer' || method === 'oven_bake';
+  const supportsBreading =
+    isBreadableCategory(product.cooking_category) &&
+    (method === 'pan_fry' || method === 'air_fryer' || method === 'oven_bake');
   const supportsDoneness = !!(yieldCat?.supportsDoneness && (method === 'pan_fry' || method === 'grill' || method === 'air_fryer'));
   const supportsBone = (yieldCat?.boneRefusePct ?? 0) > 0;
 
@@ -146,39 +173,79 @@ export const ProductLogSheet: React.FC<ProductLogSheetProps> = ({
       doneness: supportsDoneness ? doneness : undefined,
       breaded: supportsBreading ? breaded : false,
       boneIn: supportsBone ? boneIn : false,
-      customFatG: supportsFat ? customFatG : undefined,
+      customFatG: supportsFat && fatType !== 'none' ? customFatG : undefined,
     });
   }, [culinaryRef, product, enteredWeight, weightMode, method, fatType, doneness, breaded, boneIn, customFatG, supportsFat, supportsBreading, supportsDoneness, supportsBone]);
 
-  const handleConfirm = () => {
-    if (!calc || enteredWeight <= 0) return;
-    navigator.vibrate?.(10);
-    onConfirmLog({
-      product,
-      time,
-      enteredWeightG: enteredWeight,
-      eatenWeightG: calc.cookedWeightG > 0 ? calc.cookedWeightG : enteredWeight,
-      portionLabel,
-      note: note.trim() || undefined,
-      cooking:
-        method !== 'none' && calc.applied
-          ? {
-              method,
-              fatType: supportsFat ? fatType : 'none',
-              doneness: supportsDoneness ? doneness : undefined,
-              breaded: supportsBreading ? breaded : false,
-              weightMode,
-              boneIn: supportsBone ? boneIn : false,
-              customFatG: supportsFat ? customFatG : undefined,
-              rawWeightG: calc.rawWeightG,
-              cookedWeightG: calc.cookedWeightG,
-              absorbedFatG: calc.absorbedFatG,
-              breadingG: calc.breadingCookedG,
-            }
-          : undefined,
-      totals: toNutrientTotals(calc),
-      source: logSource,
-    });
+  const handleSwitchWeightMode = (nextMode: WeightMode) => {
+    if (nextMode === weightMode) return;
+    if (calc && calc.applied && enteredWeight > 0) {
+      const converted = nextMode === 'cooked' ? Math.round(calc.cookedWeightG) : Math.round(calc.rawWeightG);
+      if (converted > 0 && Math.abs(converted - enteredWeight) >= 1) {
+        setWeightStr(String(converted));
+        setPortionLabel(undefined);
+        setConvertedHint(
+          `Przeliczono automatycznie: ${Math.round(enteredWeight)}g → ${converted}g (${nextMode === 'cooked' ? 'po obróbce' : 'surowe'})`,
+        );
+      }
+    }
+    setWeightMode(nextMode);
+  };
+
+  const handleMethodChange = (m: CookingMethod) => {
+    setMethod(m);
+    if (m === 'none' || m === 'boil' || m === 'steam') {
+      setCustomFatStr('');
+    }
+  };
+
+  const handleFatTypeChange = (f: CookingFatType) => {
+    setFatType(f);
+    if (f === 'none') {
+      setCustomFatStr('');
+    }
+  };
+
+  const quickGramChips = useMemo(() => {
+    const base = DRY_GRAIN_CATS.has(product.cooking_category) ? [40, 60, 80, 100] : [100, 150, 200, 250];
+    const seenGrams = new Set<number>(product.common_portions.slice(0, 4).map((p) => Math.round(p.grams * 10) / 10));
+    return base.filter((g) => !seenGrams.has(g));
+  }, [product]);
+
+  const handleConfirm = async () => {
+    if (!calc || enteredWeight <= 0 || savingLog) return;
+    setSavingLog(true);
+    try {
+      navigator.vibrate?.(10);
+      await onConfirmLog({
+        product,
+        time,
+        enteredWeightG: enteredWeight,
+        eatenWeightG: calc.cookedWeightG > 0 ? calc.cookedWeightG : enteredWeight,
+        portionLabel,
+        note: note.trim() || undefined,
+        cooking:
+          method !== 'none' && calc.applied
+            ? {
+                method,
+                fatType: supportsFat ? fatType : 'none',
+                doneness: supportsDoneness ? doneness : undefined,
+                breaded: supportsBreading ? breaded : false,
+                weightMode,
+                boneIn: supportsBone ? boneIn : false,
+                customFatG: supportsFat && fatType !== 'none' ? customFatG : undefined,
+                rawWeightG: calc.rawWeightG,
+                cookedWeightG: calc.cookedWeightG,
+                absorbedFatG: calc.absorbedFatG,
+                breadingG: calc.breadingCookedG,
+              }
+            : undefined,
+        totals: toNutrientTotals(calc),
+        source: logSource,
+      });
+    } finally {
+      setSavingLog(false);
+    }
   };
 
   const handleSaveOverride = async () => {
@@ -220,12 +287,17 @@ export const ProductLogSheet: React.FC<ProductLogSheetProps> = ({
               {hasOverride && <span className="badge cooking">nadpisano</span>}
             </div>
           </div>
-          <button type="button" className="icon-btn icon-btn-sm" aria-label="Zamknij" onClick={onClose}>
+          <button type="button" className="icon-btn icon-btn-sheet" aria-label="Zamknij" onClick={onClose}>
             <CloseIcon />
           </button>
         </div>
 
         <div className="sheet-body">
+          {activeDate !== today && (
+            <div className="date-warning-banner" data-testid="non-today-banner">
+              <span>Dodajesz wpis do dnia: {formatShortDatePl(activeDate)}</span>
+            </div>
+          )}
           {editingLabel ? (
             <div className="stat-card" style={{ gap: 10 }} data-testid="override-editor">
               <strong style={{ fontSize: 14 }}>Popraw etykietę (zapisze się na Twoim Google Drive)</strong>
@@ -303,7 +375,7 @@ export const ProductLogSheet: React.FC<ProductLogSheetProps> = ({
                 </div>
               </div>
 
-              {/* Quick Portion Chips */}
+              {/* Quick Portion Chips (deduplicated; 40/60/80/100g for dry grains) */}
               <div className="pill-wrap">
                 {product.common_portions.slice(0, 4).map((pt) => (
                   <button
@@ -313,12 +385,13 @@ export const ProductLogSheet: React.FC<ProductLogSheetProps> = ({
                     onClick={() => {
                       setWeightStr(String(pt.grams));
                       setPortionLabel(pt.label);
+                      setConvertedHint(null);
                     }}
                   >
                     {pt.label} ({pt.grams}g)
                   </button>
                 ))}
-                {[100, 150, 200, 250].map((g) => (
+                {quickGramChips.map((g) => (
                   <button
                     key={g}
                     type="button"
@@ -326,6 +399,7 @@ export const ProductLogSheet: React.FC<ProductLogSheetProps> = ({
                     onClick={() => {
                       setWeightStr(String(g));
                       setPortionLabel(`${g}g`);
+                      setConvertedHint(null);
                     }}
                   >
                     {g}g
@@ -340,7 +414,7 @@ export const ProductLogSheet: React.FC<ProductLogSheetProps> = ({
                     <button
                       type="button"
                       className={weightMode === 'raw' ? 'active' : ''}
-                      onClick={() => setWeightMode('raw')}
+                      onClick={() => handleSwitchWeightMode('raw')}
                       data-testid="mode-raw"
                     >
                       Przed obróbką (surowe)
@@ -348,12 +422,18 @@ export const ProductLogSheet: React.FC<ProductLogSheetProps> = ({
                     <button
                       type="button"
                       className={weightMode === 'cooked' ? 'active' : ''}
-                      onClick={() => setWeightMode('cooked')}
+                      onClick={() => handleSwitchWeightMode('cooked')}
                       data-testid="mode-cooked"
                     >
                       Po obróbce (na talerzu)
                     </button>
                   </div>
+
+                  {convertedHint && (
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: -4 }}>
+                      {convertedHint}
+                    </div>
+                  )}
 
                   <div className="field">
                     <label>Metoda obróbki ({yieldCat?.labelPl})</label>
@@ -363,7 +443,7 @@ export const ProductLogSheet: React.FC<ProductLogSheetProps> = ({
                           key={m}
                           type="button"
                           className={`chip-btn ${method === m ? 'active' : ''}`}
-                          onClick={() => setMethod(m)}
+                          onClick={() => handleMethodChange(m)}
                           data-testid={`method-${m}`}
                         >
                           {METHOD_LABELS_PL[m]}
@@ -381,7 +461,7 @@ export const ProductLogSheet: React.FC<ProductLogSheetProps> = ({
                             key={f}
                             type="button"
                             className={`chip-btn ${fatType === f ? 'active' : ''}`}
-                            onClick={() => setFatType(f)}
+                            onClick={() => handleFatTypeChange(f)}
                             data-testid={`fat-${f}`}
                           >
                             {FAT_LABELS_PL[f]}
@@ -393,9 +473,10 @@ export const ProductLogSheet: React.FC<ProductLogSheetProps> = ({
                           className="input"
                           style={{ marginTop: 6 }}
                           inputMode="decimal"
-                          placeholder="Własna ilość tłuszczu (g) — opcjonalnie"
+                          placeholder="Własna ilość tłuszczu (g, np. 0 lub 10) — opcjonalnie"
                           value={customFatStr}
                           onChange={(e) => setCustomFatStr(e.target.value)}
+                          data-testid="custom-fat-input"
                         />
                       )}
                     </div>
@@ -557,11 +638,11 @@ export const ProductLogSheet: React.FC<ProductLogSheetProps> = ({
             <button
               type="button"
               className="btn btn-primary"
-              disabled={!calc || enteredWeight <= 0}
-              onClick={handleConfirm}
+              disabled={!calc || enteredWeight <= 0 || savingLog}
+              onClick={() => void handleConfirm()}
               data-testid="btn-confirm-log"
             >
-              Dodaj do osi czasu ({time})
+              {savingLog ? 'Zapisywanie...' : `Dodaj do osi czasu (${time})`}
             </button>
           </div>
         )}

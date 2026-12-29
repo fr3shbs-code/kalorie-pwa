@@ -54,10 +54,12 @@ export interface CatalogMemoryStats {
 }
 
 export type BarcodeLookupResult =
-  | { status: 'found'; product: CatalogProduct; source: 'custom' | 'local_shard' | 'openfoodfacts_live'; shardsLoaded: number }
+  | { status: 'found'; product: CatalogProduct; hasOverride: boolean; source: 'custom' | 'local_shard' | 'openfoodfacts_live'; shardsLoaded: number }
   | { status: 'scale_barcode'; ean: string; prefix: string; note: string }
   | { status: 'invalid_checksum'; ean: string }
   | { status: 'rate_limited'; ean: string; retryAfterMs: number }
+  | { status: 'offline'; ean: string }
+  | { status: 'network_error'; ean: string }
   | { status: 'not_found'; ean: string };
 
 /** Mirror of etl/common.py::is_valid_gtin_checksum */
@@ -119,9 +121,32 @@ export class CatalogRepository {
   private readonly detailLru = new BoundedLruCache<DetailShard>(16, 6 * 1024 * 1024);
   private readonly eanLru = new BoundedLruCache<EanShard>(12, 3 * 1024 * 1024);
 
-  // Small helper index: product_id -> detailShardId observed from search/EAN lookups
+  // Small bounded helper index (<=2000 entries): product_id -> detailShardId
   private readonly knownDetailShard = new Map<string, string>();
   private readonly networkFetches = { search: 0, details: 0, ean: 0 };
+
+  private rememberDetailShard(productId: string, shardId: string): void {
+    if (this.knownDetailShard.has(productId)) this.knownDetailShard.delete(productId);
+    this.knownDetailShard.set(productId, shardId);
+    if (this.knownDetailShard.size > 2000) {
+      const oldest = this.knownDetailShard.keys().next().value;
+      if (oldest !== undefined) this.knownDetailShard.delete(oldest);
+    }
+  }
+
+  private async touchShardLastUsed(db: AppDB, key: string): Promise<void> {
+    try {
+      const tx = db.transaction('shard_cache', 'readwrite');
+      const existing = await tx.store.get(key);
+      if (existing) {
+        existing.lastUsedAt = Date.now();
+        await tx.store.put(existing);
+      }
+      await tx.done;
+    } catch {
+      // ignore non-critical LRU timestamp refresh failures
+    }
+  }
 
   // Rate limiter for OpenFoodFacts live fallback: max 15 req / 60s
   private readonly offRequestTimestamps: number[] = [];
@@ -220,10 +245,9 @@ export class CatalogRepository {
     const cached = await db.get('shard_cache', key);
     if (cached && cached.sha256 === meta.sha256) {
       const entries = cached.payload as SearchIndexEntry[];
-      cached.lastUsedAt = Date.now();
-      void db.put('shard_cache', cached).catch(() => {});
+      void this.touchShardLastUsed(db, key);
       this.searchLru.set(shardId, entries, meta.bytes);
-      for (const e of entries) this.knownDetailShard.set(e.id, e.d);
+      for (const e of entries) this.rememberDetailShard(e.id, e.d);
       return entries;
     }
     const res = await this.fetchImpl(`${this.baseUrl}/${meta.path}`);
@@ -231,7 +255,7 @@ export class CatalogRepository {
     this.networkFetches.search++;
     const entries = (await res.json()) as SearchIndexEntry[];
     this.searchLru.set(shardId, entries, meta.bytes);
-    for (const e of entries) this.knownDetailShard.set(e.id, e.d);
+    for (const e of entries) this.rememberDetailShard(e.id, e.d);
     await putShardWithLru(
       db,
       { shardKey: key, kind: 'search', sha256: meta.sha256, bytes: meta.bytes, lastUsedAt: Date.now(), payload: entries },
@@ -251,8 +275,7 @@ export class CatalogRepository {
     const cached = await db.get('shard_cache', key);
     if (cached && cached.sha256 === meta.sha256) {
       const data = cached.payload as DetailShard;
-      cached.lastUsedAt = Date.now();
-      void db.put('shard_cache', cached).catch(() => {});
+      void this.touchShardLastUsed(db, key);
       this.detailLru.set(shardId, data, meta.bytes);
       return data;
     }
@@ -280,8 +303,7 @@ export class CatalogRepository {
     const cached = await db.get('shard_cache', key);
     if (cached && cached.sha256 === meta.sha256) {
       const data = cached.payload as EanShard;
-      cached.lastUsedAt = Date.now();
-      void db.put('shard_cache', cached).catch(() => {});
+      void this.touchShardLastUsed(db, key);
       this.eanLru.set(shardId, data, meta.bytes);
       return data;
     }
@@ -298,6 +320,27 @@ export class CatalogRepository {
     return data;
   }
 
+  private applyOverrideToSearchEntry(e: SearchIndexEntry, ov: ProductOverride | undefined): SearchIndexEntry {
+    if (!ov || ov.deletedAtMs) return e;
+    const p = ov.patch;
+    const name = p.name ?? e.n;
+    const brand = p.brand !== undefined ? (p.brand ?? undefined) : e.b;
+    const stores = p.store_tags ?? e.s;
+    return {
+      ...e,
+      n: name,
+      nf: foldPolish(`${name} ${brand ?? ''} ${stores.join(' ')}`),
+      b: brand,
+      s: stores,
+      c: p.category ?? e.c,
+      pw: p.package_weight_g !== undefined ? (p.package_weight_g ?? undefined) : e.pw,
+      k: p.per_100g?.kcal ?? e.k,
+      p: p.per_100g?.protein_g ?? e.p,
+      cb: p.per_100g?.carbs_g ?? e.cb,
+      f: p.per_100g?.fat_g ?? e.f,
+    };
+  }
+
   async search(
     query: string,
     opts: SearchOptions = {},
@@ -306,30 +349,35 @@ export class CatalogRepository {
     const prepared = prepareQuery(query);
     const storeHint = opts.storeHint ?? prepared.storeHint;
 
-    // Also include user's custom products in search
     const customProducts = await this.getCustomProducts();
-    const customEntries: SearchIndexEntry[] = customProducts.map((p) => ({
-      id: p.product_id,
-      n: p.name,
-      nf: foldPolish(`${p.name} ${p.brand ?? ''} ${p.store_tags.join(' ')}`),
-      b: p.brand ?? undefined,
-      s: p.store_tags,
-      c: p.category,
-      k: p.per_100g.kcal,
-      p: p.per_100g.protein_g,
-      cb: p.per_100g.carbs_g,
-      f: p.per_100g.fat_g,
-      d: '__custom__',
-      e: p.ean ?? undefined,
-      pw: p.package_weight_g ?? undefined,
-    }));
+    const overrides = await this.getAllOverridesMap();
+    const customEntries: SearchIndexEntry[] = customProducts.map((p) => {
+      const base: SearchIndexEntry = {
+        id: p.product_id,
+        n: p.name,
+        nf: foldPolish(`${p.name} ${p.brand ?? ''} ${p.store_tags.join(' ')}`),
+        b: p.brand ?? undefined,
+        s: p.store_tags,
+        c: p.category,
+        k: p.per_100g.kcal,
+        p: p.per_100g.protein_g,
+        cb: p.per_100g.carbs_g,
+        f: p.per_100g.fat_g,
+        d: '__custom__',
+        e: p.ean ?? undefined,
+        pw: p.package_weight_g ?? undefined,
+      };
+      return this.applyOverrideToSearchEntry(base, overrides.get(p.product_id));
+    });
 
     if (!prepared.tokens.length) {
       if (storeHint) {
         const t = foldPolish(storeHint);
         const shardIds = routeQueryShards(t, this.routingTable!);
         const shards = await Promise.all(shardIds.map((sid) => this.loadSearchShard(sid)));
-        const merged = [...customEntries, ...POLISH_STAPLE_SEARCH_ENTRIES, ...shards.flat()];
+        const merged = [...customEntries, ...POLISH_STAPLE_SEARCH_ENTRIES, ...shards.flat()].map((e) =>
+          this.applyOverrideToSearchEntry(e, overrides.get(e.id)),
+        );
         const results = rankEntries([t], merged, { ...opts, storeHint });
         return { results, shardsLoaded: shardIds, storeHint };
       }
@@ -338,20 +386,9 @@ export class CatalogRepository {
 
     const shardIds = routeQueryShards(prepared.routingQuery, this.routingTable!);
     const shards = await Promise.all(shardIds.map((sid) => this.loadSearchShard(sid)));
-    const overrides = await this.getAllOverridesMap();
-    const allEntries = [...customEntries, ...POLISH_STAPLE_SEARCH_ENTRIES, ...shards.flat()].map((e) => {
-      const ov = overrides.get(e.id);
-      if (!ov || ov.deletedAtMs) return e;
-      return {
-        ...e,
-        n: ov.patch.name ?? e.n,
-        nf: ov.patch.name ? foldPolish(`${ov.patch.name} ${ov.patch.brand ?? e.b ?? ''}`) : e.nf,
-        k: ov.patch.per_100g?.kcal ?? e.k,
-        p: ov.patch.per_100g?.protein_g ?? e.p,
-        cb: ov.patch.per_100g?.carbs_g ?? e.cb,
-        f: ov.patch.per_100g?.fat_g ?? e.f,
-      };
-    });
+    const allEntries = [...customEntries, ...POLISH_STAPLE_SEARCH_ENTRIES, ...shards.flat()].map((e) =>
+      this.applyOverrideToSearchEntry(e, overrides.get(e.id)),
+    );
     const results = rankEntries(prepared.tokens, allEntries, { ...opts, storeHint });
     return { results, shardsLoaded: shardIds, storeHint };
   }
@@ -454,11 +491,21 @@ export class CatalogRepository {
       return { status: 'invalid_checksum', ean };
     }
 
-    // Tier 1: Custom products
+    // Tier 1: Custom products (check ALL matches for EAN, apply overrides!)
     const db = await this.db();
-    const customMatch = await db.getFromIndex('custom_products', 'by_ean', ean);
-    if (customMatch && !customMatch.deletedAtMs) {
-      return { status: 'found', product: customMatch, source: 'custom', shardsLoaded: 0 };
+    const customMatches = (await db.getAllFromIndex('custom_products', 'by_ean', ean)).filter((p) => !p.deletedAtMs);
+    if (customMatches.length > 0) {
+      customMatches.sort((a, b) => (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0));
+      const match = customMatches[0];
+      const ov = await db.get('product_overrides', match.product_id);
+      const hasOverride = !!(ov && !ov.deletedAtMs);
+      return {
+        status: 'found',
+        product: applyProductOverride(match, ov),
+        hasOverride,
+        source: 'custom',
+        shardsLoaded: 0,
+      };
     }
 
     // Tier 2: Local sharded EAN index (1 EAN shard + 1 detail shard)
@@ -469,17 +516,26 @@ export class CatalogRepository {
       const mapping = shard[ean];
       if (mapping) {
         const [pid, detailShardId] = mapping;
-        this.knownDetailShard.set(pid, detailShardId);
+        this.rememberDetailShard(pid, detailShardId);
         const found = await this.getProductById(pid, detailShardId);
         if (found) {
-          return { status: 'found', product: found.product, source: 'local_shard', shardsLoaded: 2 };
+          return {
+            status: 'found',
+            product: found.product,
+            hasOverride: found.hasOverride,
+            source: 'local_shard',
+            shardsLoaded: 2,
+          };
         }
       }
     }
 
     if (!allowNetworkFallback) return { status: 'not_found', ean };
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return { status: 'offline', ean };
+    }
 
-    // Tier 3: OpenFoodFacts API v2 live fallback (15 req/min)
+    // Tier 3: OpenFoodFacts API v2 live fallback (15 req/min, 6s timeout)
     const now = Date.now();
     while (this.offRequestTimestamps.length && now - this.offRequestTimestamps[0] > 60_000) {
       this.offRequestTimestamps.shift();
@@ -489,17 +545,21 @@ export class CatalogRepository {
     }
     this.offRequestTimestamps.push(now);
 
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 6000) : null;
     try {
       const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(ean)}.json?fields=code,product_name,product_name_pl,brands,stores,quantity,nutriments,categories_tags`;
-      const res = await this.fetchImpl(url);
-      if (!res.ok) return { status: 'not_found', ean };
+      const res = await this.fetchImpl(url, controller ? { signal: controller.signal } : undefined);
+      if (!res.ok) return { status: res.status >= 500 ? 'network_error' : 'not_found', ean };
       const json = (await res.json()) as { status?: number; product?: Record<string, unknown> };
       if (json.status !== 1 || !json.product) return { status: 'not_found', ean };
       const mapped = mapOffLiveProduct(ean, json.product);
       if (!mapped) return { status: 'not_found', ean };
-      return { status: 'found', product: mapped, source: 'openfoodfacts_live', shardsLoaded: 0 };
+      return { status: 'found', product: mapped, hasOverride: false, source: 'openfoodfacts_live', shardsLoaded: 0 };
     } catch {
-      return { status: 'not_found', ean };
+      return { status: 'network_error', ean };
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 
@@ -507,8 +567,10 @@ export class CatalogRepository {
 
   async saveCustomProduct(product: CatalogProduct): Promise<CatalogProduct> {
     const db = await this.db();
+    const cleanEan = product.ean ? product.ean.replace(/[\s\-_]+/g, '').trim() || null : null;
     const normalized: CatalogProduct & { updatedAtMs: number; deletedAtMs: null } = {
       ...product,
+      ean: cleanEan,
       id: product.product_id,
       source: product.source || 'custom',
       updatedAtMs: Date.now(),
@@ -534,10 +596,21 @@ export class CatalogRepository {
 
   async saveOverride(productId: string, patch: ProductOverride['patch']): Promise<ProductOverride> {
     const db = await this.db();
+    const existing = await db.get('product_overrides', productId);
+    const mergedPatch: ProductOverride['patch'] = existing && !existing.deletedAtMs
+      ? {
+          ...existing.patch,
+          ...patch,
+          per_100g: patch.per_100g ? { ...existing.patch.per_100g, ...patch.per_100g } : existing.patch.per_100g,
+          micronutrients: patch.micronutrients
+            ? { ...existing.patch.micronutrients, ...patch.micronutrients }
+            : existing.patch.micronutrients,
+        }
+      : patch;
     const ov: ProductOverride = {
       product_id: productId,
       schemaVersion: SCHEMA_VERSION,
-      patch,
+      patch: mergedPatch,
       updatedAtMs: Date.now(),
       deletedAtMs: null,
     };

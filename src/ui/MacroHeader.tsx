@@ -8,12 +8,14 @@ import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, SettingsIcon, Trend
 
 interface MacroHeaderProps {
   date: string;
+  today: string;
   isToday: boolean;
   entries: ChronologicalLogEntry[];
   profile: UserProfile;
   authState: AuthState;
   syncStatus: SyncStatus;
   onShiftDate: (deltaDays: number) => void;
+  onSelectDate: (isoDate: string) => void;
   onJumpToday: () => void;
   onQuickWater: (ml: number) => void;
   onQuickCaffeine: (mg: number, label: string) => void;
@@ -57,10 +59,21 @@ function formatDatePl(dateStr: string, isToday: boolean): string {
   return dt.toLocaleDateString('pl-PL', { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
+function getLast14Days(todayIso: string): string[] {
+  const [y, m, d] = todayIso.split('-').map(Number);
+  const res: string[] = [];
+  for (let i = 0; i < 14; i++) {
+    const dt = new Date(y, m - 1, d - i);
+    res.push(`${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`);
+  }
+  return res;
+}
+
 function syncLabel(s: SyncStatus, a: AuthState): string {
   if (s.state === 'syncing' || a.status === 'authenticating') return 'Sync...';
   if (s.state === 'offline') return s.pendingCount > 0 ? `Offline (${s.pendingCount})` : 'Offline';
   if (a.status === 'signed_in') {
+    if (s.state === 'error') return s.pendingCount > 0 ? `Błąd (${s.pendingCount})` : 'Błąd sync';
     return s.pendingCount > 0 ? `Sync (${s.pendingCount})` : 'Drive OK';
   }
   if (a.clientId) {
@@ -73,21 +86,38 @@ function syncLabel(s: SyncStatus, a: AuthState): string {
 function syncClass(s: SyncStatus, a: AuthState): string {
   if (s.state === 'syncing' || a.status === 'authenticating') return 'syncing';
   if (s.state === 'offline') return 'offline';
-  if (a.status === 'signed_in') return 'synced';
+  if (a.status === 'signed_in') return s.state === 'error' ? 'error' : 'synced';
   if (a.clientId) return 'auth_required';
   return s.state;
 }
 
 const pct = (v: number, t: number) => (t > 0 ? Math.min(100, Math.round((v / t) * 100)) : 0);
 
+const DRINK_NAME_RE = /\b(woda|kawa|espresso|latte|cappuccino|americano|herbata|napar|izotonik|sok|kompot|koktajl|mleko)\b/i;
+
+function isDrinkEntry(e: ChronologicalLogEntry): boolean {
+  return (
+    e.product_id === 'sys_water' ||
+    e.product_id === 'quick_water' ||
+    e.product_id === 'sys_caffeine' ||
+    e.product_id === 'quick_caffeine' ||
+    e.product_id === 'pl_woda' ||
+    e.product_id === 'pl_kawa_czarna' ||
+    e.product_id === 'pl_herbata' ||
+    DRINK_NAME_RE.test(e.name)
+  );
+}
+
 export const MacroHeader: React.FC<MacroHeaderProps> = ({
   date,
+  today,
   isToday,
   entries,
   profile,
   authState,
   syncStatus,
   onShiftDate,
+  onSelectDate,
   onJumpToday,
   onQuickWater,
   onQuickCaffeine,
@@ -96,237 +126,347 @@ export const MacroHeader: React.FC<MacroHeaderProps> = ({
   onOpenSettings,
 }) => {
   const [expanded, setExpanded] = useState(false);
+  const [showDatePicker, setShowDatePicker] = useState(false);
 
   const totals = sumTotals(entries.map((e) => e.totals));
   const t = profile.targets;
-  const waterMl = Math.round(totals.micros.water_g ?? 0);
+  const drunkWaterMl = Math.round(
+    entries.reduce((sum, e) => (isDrinkEntry(e) ? sum + (e.totals.micros.water_g ?? 0) : sum), 0),
+  );
+  const totalWaterMl = Math.round(totals.micros.water_g ?? 0);
+  const foodWaterMl = Math.max(0, totalWaterMl - drunkWaterMl);
   const caffeineMg = Math.round(totals.micros.caffeine_mg ?? 0);
   const estimatedCount = entries.filter((e) => e.micros_source !== 'label').length;
+  const canGoNext = date < today;
+
+  const macroRemLabel = (val: number, target: number) => {
+    const rem = Math.round(target - val);
+    return rem >= 0 ? `-${rem}g` : `+${Math.abs(rem)}g`;
+  };
 
   return (
-    <header className="top-header">
-      <div className="top-row">
-        <div className="date-nav">
-          <button type="button" className="icon-btn icon-btn-sm" aria-label="Poprzedni dzień" onClick={() => onShiftDate(-1)}>
-            <ChevronLeftIcon />
-          </button>
-          <button type="button" className="date-label-btn" onClick={onJumpToday} title="Wróć do dzisiaj">
-            {formatDatePl(date, isToday)}
-          </button>
-          <button type="button" className="icon-btn icon-btn-sm" aria-label="Następny dzień" onClick={() => onShiftDate(1)}>
-            <ChevronRightIcon />
-          </button>
-        </div>
-
-        <div className="top-actions">
-          <button
-            type="button"
-            className={`sync-pill ${syncClass(syncStatus, authState)}`}
-            onClick={onSyncPillClick}
-            aria-label="Status synchronizacji Google Drive"
-            data-testid="sync-pill"
-          >
-            <span className="sync-dot" />
-            {syncLabel(syncStatus, authState)}
-          </button>
-          <button type="button" className="icon-btn icon-btn-sm" aria-label="Trendy 7 i 30 dni" onClick={onOpenTrends} data-testid="btn-trends">
-            <TrendsIcon />
-          </button>
-          <button type="button" className="icon-btn icon-btn-sm" aria-label="Ustawienia i Google Drive" onClick={onOpenSettings} data-testid="btn-settings">
-            <SettingsIcon />
-          </button>
-        </div>
-      </div>
-
-      <button
-        type="button"
-        className="macro-card"
-        aria-expanded={expanded}
-        onClick={() => setExpanded((v) => !v)}
-        data-testid="macro-summary-toggle"
-      >
-        <div className="kcal-row">
-          <div className="kcal-hero-block">
-            <div className="kcal-hero-line">
-              <span className="kcal-main" data-testid="total-kcal">{Math.round(totals.kcal)}</span>
-              <span className="kcal-target"> / {t.kcal} kcal</span>
-            </div>
-            {(() => {
-              const rem = Math.round(t.kcal - totals.kcal);
-              return (
-                <span className={`kcal-remaining ${rem < 0 ? 'over' : ''}`}>
-                  {rem >= 0 ? `Zostało ${rem.toLocaleString('pl-PL')} kcal` : `Ponad cel o ${Math.abs(rem).toLocaleString('pl-PL')} kcal`}
-                </span>
-              );
-            })()}
+    <>
+      <header className="top-header">
+        <div className="top-row">
+          <div className="date-nav">
+            <button type="button" className="icon-btn icon-btn-sm" aria-label="Poprzedni dzień" onClick={() => onShiftDate(-1)}>
+              <ChevronLeftIcon />
+            </button>
+            <button
+              type="button"
+              className="date-label-btn"
+              onClick={() => setShowDatePicker(true)}
+              title="Wybierz dzień"
+              data-testid="btn-date-picker"
+            >
+              {formatDatePl(date, isToday)}
+              <ChevronDownIcon size={14} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn icon-btn-sm"
+              aria-label="Następny dzień"
+              disabled={!canGoNext}
+              onClick={() => onShiftDate(1)}
+            >
+              <ChevronRightIcon />
+            </button>
           </div>
-          <span className="kcal-expand-hint">
-            Mikro
-            <span style={{ display: 'inline-flex', transform: expanded ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s' }}>
-              <ChevronDownIcon />
+
+          <div className="top-actions">
+            <button
+              type="button"
+              className={`sync-pill ${syncClass(syncStatus, authState)}`}
+              onClick={onSyncPillClick}
+              aria-label="Status synchronizacji Google Drive"
+              data-testid="sync-pill"
+            >
+              <span className="sync-dot" />
+              {syncLabel(syncStatus, authState)}
+            </button>
+            <button type="button" className="icon-btn icon-btn-sm" aria-label="Trendy 7 i 30 dni" onClick={onOpenTrends} data-testid="btn-trends">
+              <TrendsIcon />
+            </button>
+            <button type="button" className="icon-btn icon-btn-sm" aria-label="Ustawienia i Google Drive" onClick={onOpenSettings} data-testid="btn-settings">
+              <SettingsIcon />
+            </button>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          className="macro-card"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((v) => !v)}
+          data-testid="macro-summary-toggle"
+        >
+          <div className="kcal-row">
+            <div className="kcal-hero-block">
+              <div className="kcal-hero-line">
+                <span className="kcal-main" data-testid="total-kcal">{Math.round(totals.kcal)}</span>
+                <span className="kcal-target"> / {t.kcal} kcal</span>
+              </div>
+              {(() => {
+                const rem = Math.round(t.kcal - totals.kcal);
+                return (
+                  <span className={`kcal-remaining ${rem < 0 ? 'over' : ''}`}>
+                    {rem >= 0 ? `Zostało ${rem.toLocaleString('pl-PL')} kcal` : `Ponad cel o ${Math.abs(rem).toLocaleString('pl-PL')} kcal`}
+                  </span>
+                );
+              })()}
+            </div>
+            <span className="kcal-expand-hint">
+              Mikro
+              <span style={{ display: 'inline-flex', transform: expanded ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s' }}>
+                <ChevronDownIcon />
+              </span>
             </span>
-          </span>
-        </div>
-
-        <div className="bar-track bar-track-lg">
-          <div
-            className="bar-fill"
-            style={{
-              width: `${pct(totals.kcal, t.kcal)}%`,
-              background: totals.kcal > t.kcal * 1.05 ? 'var(--carbs)' : 'var(--kcal)',
-            }}
-          />
-        </div>
-
-        <div className="macros-grid">
-          <div className="macro-mini">
-            <div className="macro-mini-head">
-              <strong style={{ color: 'var(--protein)' }}>B {Math.round(totals.protein_g)}g</strong>
-              <span>/{t.protein_g}</span>
-            </div>
-            <div className="bar-track">
-              <div className="bar-fill" style={{ width: `${pct(totals.protein_g, t.protein_g)}%`, background: 'var(--protein)' }} />
-            </div>
           </div>
 
-          <div className="macro-mini">
-            <div className="macro-mini-head">
-              <strong style={{ color: 'var(--carbs)' }}>W {Math.round(totals.carbs_g)}g</strong>
-              <span>/{t.carbs_g}</span>
-            </div>
-            <div className="bar-track">
-              <div className="bar-fill" style={{ width: `${pct(totals.carbs_g, t.carbs_g)}%`, background: 'var(--carbs)' }} />
-            </div>
+          <div className="bar-track bar-track-lg">
+            <div
+              className="bar-fill"
+              style={{
+                width: `${pct(totals.kcal, t.kcal)}%`,
+                background: totals.kcal > t.kcal * 1.05 ? 'var(--carbs)' : 'var(--kcal)',
+              }}
+            />
           </div>
 
-          <div className="macro-mini">
-            <div className="macro-mini-head">
-              <strong style={{ color: 'var(--fat)' }}>T {Math.round(totals.fat_g)}g</strong>
-              <span>/{t.fat_g}</span>
+          <div className="macros-grid">
+            <div className="macro-mini">
+              <div className="macro-mini-head">
+                <strong style={{ color: 'var(--protein)' }}>B {Math.round(totals.protein_g)}g</strong>
+                <span title={`Cel: ${t.protein_g}g`}>{macroRemLabel(totals.protein_g, t.protein_g)}</span>
+              </div>
+              <div className="bar-track">
+                <div className="bar-fill" style={{ width: `${pct(totals.protein_g, t.protein_g)}%`, background: 'var(--protein)' }} />
+              </div>
             </div>
-            <div className="bar-track">
-              <div className="bar-fill" style={{ width: `${pct(totals.fat_g, t.fat_g)}%`, background: 'var(--fat)' }} />
+
+            <div className="macro-mini">
+              <div className="macro-mini-head">
+                <strong style={{ color: 'var(--carbs)' }}>W {Math.round(totals.carbs_g)}g</strong>
+                <span title={`Cel: ${t.carbs_g}g`}>{macroRemLabel(totals.carbs_g, t.carbs_g)}</span>
+              </div>
+              <div className="bar-track">
+                <div className="bar-fill" style={{ width: `${pct(totals.carbs_g, t.carbs_g)}%`, background: 'var(--carbs)' }} />
+              </div>
+            </div>
+
+            <div className="macro-mini">
+              <div className="macro-mini-head">
+                <strong style={{ color: 'var(--fat)' }}>T {Math.round(totals.fat_g)}g</strong>
+                <span title={`Cel: ${t.fat_g}g`}>{macroRemLabel(totals.fat_g, t.fat_g)}</span>
+              </div>
+              <div className="bar-track">
+                <div className="bar-fill" style={{ width: `${pct(totals.fat_g, t.fat_g)}%`, background: 'var(--fat)' }} />
+              </div>
             </div>
           </div>
-        </div>
-      </button>
+        </button>
+      </header>
 
+      {/* Bottom sheet for Micronutrients — keeps timeline full height! */}
       {expanded && (
-        <section className="micro-panel" aria-label="Panel mikroskładników" data-testid="micro-panel">
-          <div className="quick-hydra-row">
-            <button type="button" className="hydra-pill" onClick={() => onQuickWater(250)} data-testid="quick-water-250">
-              +250 ml
-            </button>
-            <button type="button" className="hydra-pill" onClick={() => onQuickWater(500)}>
-              +500 ml
-            </button>
-            <button type="button" className="hydra-pill" onClick={() => onQuickCaffeine(80, 'Espresso')} data-testid="quick-caffeine-80">
-              +Espresso
-            </button>
-          </div>
+        <div className="sheet-backdrop" onClick={() => setExpanded(false)}>
+          <section
+            className="sheet"
+            aria-label="Panel mikroskładników"
+            data-testid="micro-panel"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sheet-header">
+              <div>
+                <h2 className="sheet-title">Mikroskładniki i płyny</h2>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{formatDatePl(date, isToday)}</div>
+              </div>
+              <button
+                type="button"
+                className="icon-btn icon-btn-sheet"
+                aria-label="Zamknij panel mikroskładników"
+                onClick={() => setExpanded(false)}
+              >
+                <span style={{ fontSize: 20, lineHeight: 1 }}>×</span>
+              </button>
+            </div>
+            <div className="sheet-body">
+              <div className="quick-hydra-row" style={{ marginBottom: 0 }}>
+                <button type="button" className="hydra-pill" onClick={() => onQuickWater(250)} data-testid="quick-water-250">
+                  +250 ml
+                </button>
+                <button type="button" className="hydra-pill" onClick={() => onQuickWater(500)}>
+                  +500 ml
+                </button>
+                <button type="button" className="hydra-pill" onClick={() => onQuickCaffeine(80, 'Espresso')} data-testid="quick-caffeine-80">
+                  +Espresso
+                </button>
+              </div>
 
-          <div className="micro-grid">
-            <div className="micro-item">
-              <div className="micro-item-top">
-                <span>Woda</span>
-                <span className="micro-item-val">{waterMl} / {t.water_ml} ml</span>
-              </div>
-              <div className="bar-track">
-                <div className="bar-fill" style={{ width: `${pct(waterMl, t.water_ml)}%`, background: 'var(--water)' }} />
-              </div>
-            </div>
-            <div className="micro-item">
-              <div className="micro-item-top">
-                <span>Kofeina</span>
-                <span className="micro-item-val">{caffeineMg} / {t.caffeine_max_mg} mg</span>
-              </div>
-              <div className="bar-track">
-                <div className="bar-fill" style={{ width: `${pct(caffeineMg, t.caffeine_max_mg)}%`, background: caffeineMg > t.caffeine_max_mg ? 'var(--danger)' : 'var(--caffeine)' }} />
-              </div>
-            </div>
-            <div className="micro-item">
-              <div className="micro-item-top">
-                <span>Błonnik</span>
-                <span className="micro-item-val">{Math.round(totals.fiber_g * 10) / 10} / {t.fiber_g} g</span>
-              </div>
-              <div className="bar-track">
-                <div className="bar-fill" style={{ width: `${pct(totals.fiber_g, t.fiber_g)}%`, background: 'var(--kcal)' }} />
-              </div>
-            </div>
-            <div className="micro-item">
-              <div className="micro-item-top">
-                <span>Cukry / Nas.</span>
-                <span className="micro-item-val">{Math.round(totals.sugars_g)}g / {Math.round(totals.saturated_fat_g)}g</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="micro-section-title">Minerały (RWS)</div>
-          <div className="micro-grid">
-            {MINERAL_KEYS.map((k) => {
-              const val = totals.micros[k] ?? 0;
-              const ref = k === 'sodium_mg' ? t.sodium_max_mg : (EU_RWS[k] ?? 0);
-              const p = ref > 0 ? pct(val, ref) : 0;
-              const over = k === 'sodium_mg' && val > ref;
-              const reached = k !== 'sodium_mg' && ref > 0 && val / ref >= 0.8;
-              return (
-                <div key={k} className="micro-item">
+              <div className="micro-grid">
+                <div className="micro-item">
                   <div className="micro-item-top">
-                    <span>{MICRO_LABELS_PL[k]}</span>
-                    <span className="micro-item-val">
-                      {val >= 10 ? Math.round(val) : Math.round(val * 10) / 10} {microUnit(k)} {ref > 0 ? `· ${Math.round((val / ref) * 100)}%` : ''}
-                    </span>
+                    <span>Woda</span>
+                    <span className="micro-item-val">{drunkWaterMl} / {t.water_ml} ml</span>
                   </div>
                   <div className="bar-track">
-                    <div
-                      className="bar-fill"
-                      style={{
-                        width: `${p}%`,
-                        background: over ? 'var(--danger)' : reached ? 'var(--kcal)' : 'rgba(142, 149, 163, 0.55)',
-                      }}
-                    />
+                    <div className="bar-fill" style={{ width: `${pct(drunkWaterMl, t.water_ml)}%`, background: 'var(--water)' }} />
                   </div>
+                  {foodWaterMl > 0 && (
+                    <span style={{ fontSize: 11, color: 'var(--text-dim)' }}>(+{foodWaterMl} ml z jedzenia)</span>
+                  )}
                 </div>
-              );
-            })}
-          </div>
-
-          <div className="micro-section-title">Witaminy (RWS)</div>
-          <div className="micro-grid">
-            {VITAMIN_KEYS.map((k) => {
-              const val = totals.micros[k] ?? 0;
-              const ref = EU_RWS[k] ?? 0;
-              const p = ref > 0 ? pct(val, ref) : 0;
-              const reached = ref > 0 && val / ref >= 0.8;
-              return (
-                <div key={k} className="micro-item">
+                <div className="micro-item">
                   <div className="micro-item-top">
-                    <span>{MICRO_LABELS_PL[k]}</span>
-                    <span className="micro-item-val">
-                      {val >= 10 ? Math.round(val) : Math.round(val * 10) / 10} {microUnit(k)} {ref > 0 ? `· ${Math.round((val / ref) * 100)}%` : ''}
-                    </span>
+                    <span>Kofeina</span>
+                    <span className="micro-item-val">{caffeineMg} / {t.caffeine_max_mg} mg</span>
                   </div>
                   <div className="bar-track">
-                    <div
-                      className="bar-fill"
-                      style={{
-                        width: `${p}%`,
-                        background: reached ? 'var(--kcal)' : 'rgba(142, 149, 163, 0.55)',
-                      }}
-                    />
+                    <div className="bar-fill" style={{ width: `${pct(caffeineMg, t.caffeine_max_mg)}%`, background: caffeineMg > t.caffeine_max_mg ? 'var(--danger)' : 'var(--caffeine)' }} />
                   </div>
                 </div>
-              );
-            })}
-          </div>
+                <div className="micro-item">
+                  <div className="micro-item-top">
+                    <span>Błonnik</span>
+                    <span className="micro-item-val">{Math.round(totals.fiber_g * 10) / 10} / {t.fiber_g} g</span>
+                  </div>
+                  <div className="bar-track">
+                    <div className="bar-fill" style={{ width: `${pct(totals.fiber_g, t.fiber_g)}%`, background: 'var(--kcal)' }} />
+                  </div>
+                </div>
+                <div className="micro-item">
+                  <div className="micro-item-top">
+                    <span>Cukry / Nas.</span>
+                    <span className="micro-item-val">{Math.round(totals.sugars_g)}g / {Math.round(totals.saturated_fat_g)}g</span>
+                  </div>
+                </div>
+              </div>
 
-          {estimatedCount > 0 && (
-            <p style={{ fontSize: 12, color: 'var(--text-dim)', margin: '12px 0 0' }}>
-              {estimatedCount} z {entries.length} wpisów używa szacowanych mikroskładników z bazy USDA.
-            </p>
-          )}
-        </section>
+              <div className="micro-section-title" style={{ marginTop: 4 }}>Minerały (RWS)</div>
+              <div className="micro-grid">
+                {MINERAL_KEYS.map((k) => {
+                  const val = totals.micros[k] ?? 0;
+                  const ref = k === 'sodium_mg' ? t.sodium_max_mg : (EU_RWS[k] ?? 0);
+                  const p = ref > 0 ? pct(val, ref) : 0;
+                  const over = k === 'sodium_mg' && val > ref;
+                  const reached = k !== 'sodium_mg' && ref > 0 && val / ref >= 0.8;
+                  return (
+                    <div key={k} className="micro-item">
+                      <div className="micro-item-top">
+                        <span>{MICRO_LABELS_PL[k]}</span>
+                        <span className="micro-item-val">
+                          {val >= 10 ? Math.round(val) : Math.round(val * 10) / 10} {microUnit(k)} {ref > 0 ? `· ${Math.round((val / ref) * 100)}%` : ''}
+                        </span>
+                      </div>
+                      <div className="bar-track">
+                        <div
+                          className="bar-fill"
+                          style={{
+                            width: `${p}%`,
+                            background: over ? 'var(--danger)' : reached ? 'var(--kcal)' : 'rgba(142, 149, 163, 0.55)',
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="micro-section-title" style={{ marginTop: 4 }}>Witaminy (RWS)</div>
+              <div className="micro-grid">
+                {VITAMIN_KEYS.map((k) => {
+                  const val = totals.micros[k] ?? 0;
+                  const ref = EU_RWS[k] ?? 0;
+                  const p = ref > 0 ? pct(val, ref) : 0;
+                  const reached = ref > 0 && val / ref >= 0.8;
+                  return (
+                    <div key={k} className="micro-item">
+                      <div className="micro-item-top">
+                        <span>{MICRO_LABELS_PL[k]}</span>
+                        <span className="micro-item-val">
+                          {val >= 10 ? Math.round(val) : Math.round(val * 10) / 10} {microUnit(k)} {ref > 0 ? `· ${Math.round((val / ref) * 100)}%` : ''}
+                        </span>
+                      </div>
+                      <div className="bar-track">
+                        <div
+                          className="bar-fill"
+                          style={{
+                            width: `${p}%`,
+                            background: reached ? 'var(--kcal)' : 'rgba(142, 149, 163, 0.55)',
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {estimatedCount > 0 && (
+                <p style={{ fontSize: 12, color: 'var(--text-dim)', margin: '4px 0 0' }}>
+                  {estimatedCount} z {entries.length} wpisów używa szacowanych mikroskładników z bazy USDA.
+                </p>
+              )}
+            </div>
+          </section>
+        </div>
       )}
-    </header>
+
+      {/* Compact Date Picker Sheet */}
+      {showDatePicker && (
+        <div className="sheet-backdrop" onClick={() => setShowDatePicker(false)}>
+          <div className="sheet" onClick={(e) => e.stopPropagation()} data-testid="date-picker-sheet">
+            <div className="sheet-header">
+              <h2 className="sheet-title">Wybierz dzień</h2>
+              <button type="button" className="icon-btn icon-btn-sheet" aria-label="Zamknij" onClick={() => setShowDatePicker(false)}>
+                <span style={{ fontSize: 20, lineHeight: 1 }}>×</span>
+              </button>
+            </div>
+            <div className="sheet-body">
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                style={{ width: '100%' }}
+                onClick={() => {
+                  onJumpToday();
+                  setShowDatePicker(false);
+                }}
+              >
+                Wróć do dzisiaj
+              </button>
+              <div className="field">
+                <label>Dowolna data</label>
+                <input
+                  className="input"
+                  type="date"
+                  value={date}
+                  max={today}
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      onSelectDate(e.target.value);
+                      setShowDatePicker(false);
+                    }
+                  }}
+                />
+              </div>
+              <div className="pill-wrap">
+                {getLast14Days(today).map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    className={`chip-btn chip-xs ${d === date ? 'active' : ''}`}
+                    onClick={() => {
+                      onSelectDate(d);
+                      setShowDatePicker(false);
+                    }}
+                  >
+                    {formatDatePl(d, d === today)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 };

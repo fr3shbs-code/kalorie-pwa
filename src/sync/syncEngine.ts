@@ -186,6 +186,7 @@ export class SyncEngine {
       const now = Date.now();
       const outbox = await db.getAllFromIndex('sync_outbox', 'by_createdAtMs');
       const syncedMonths = new Set<string>();
+      let firstOpError: string | null = null;
 
       for (const op of outbox) {
         if (!opts.forceRetry && op.nextRetryAtMs > now) continue;
@@ -206,25 +207,44 @@ export class SyncEngine {
           } else if (op.target === 'habits') {
             await this.pushHabitsSnapshot(folders);
           }
-          await db.delete('sync_outbox', op.op_id);
+          // Conditional delete: keep item queued if user edited it again while uploading
+          const latest = await db.get('sync_outbox', op.op_id);
+          if (latest && latest.createdAtMs === op.createdAtMs) {
+            await db.delete('sync_outbox', op.op_id);
+          }
         } catch (err) {
           if (err instanceof DriveAuthError) throw err;
+          const msg = err instanceof Error ? err.message : String(err);
+          if (!firstOpError) firstOpError = msg;
           const attempts = op.attempts + 1;
           const backoffMs = Math.min(5 * 60_000, 2000 * Math.pow(2, attempts - 1));
-          await db.put('sync_outbox', {
-            ...op,
-            attempts,
-            nextRetryAtMs: Date.now() + backoffMs,
-            lastError: err instanceof Error ? err.message : String(err),
-          });
-          throw err;
+          const latest = await db.get('sync_outbox', op.op_id);
+          if (latest && latest.createdAtMs === op.createdAtMs) {
+            await db.put('sync_outbox', {
+              ...latest,
+              attempts,
+              nextRetryAtMs: Date.now() + backoffMs,
+              lastError: msg,
+            });
+          }
         }
       }
 
-      // Always pull current month from Drive if not already merged in outbox
+      // Always pull current month (and previous month on rollover/reconnect) if not already merged
       const currentMonth = localDate(now).slice(0, 7);
+      const prevDate = new Date(now);
+      prevDate.setDate(1);
+      prevDate.setMonth(prevDate.getMonth() - 1);
+      const prevMonth = localDate(prevDate.getTime()).slice(0, 7);
       if (!syncedMonths.has(currentMonth)) {
         conflictsTotal += await this.syncMonth(folders, currentMonth);
+        syncedMonths.add(currentMonth);
+      }
+      const lastSyncedRec = await db.get('kv_meta', 'last_synced_at');
+      const lastSyncedMonth = typeof lastSyncedRec?.value === 'number' ? localDate(lastSyncedRec.value).slice(0, 7) : null;
+      if ((opts.pullAllMonths || (lastSyncedMonth && lastSyncedMonth !== currentMonth)) && !syncedMonths.has(prevMonth)) {
+        conflictsTotal += await this.syncMonth(folders, prevMonth);
+        syncedMonths.add(prevMonth);
       }
 
       // Optionally pull all remote months (e.g. first login on a fresh device)
@@ -232,7 +252,7 @@ export class SyncEngine {
         const remoteLogFiles = await this.drive.listFolder(folders.logs);
         for (const f of remoteLogFiles) {
           const m = f.name.match(/^logs-(\d{4}-\d{2})\.json$/);
-          if (m && !syncedMonths.has(m[1]) && m[1] !== currentMonth) {
+          if (m && !syncedMonths.has(m[1])) {
             conflictsTotal += await this.syncMonth(folders, m[1]);
           }
         }
@@ -240,21 +260,31 @@ export class SyncEngine {
         await this.syncOverrides(folders);
         await this.syncCompositeMeals(folders);
         await this.syncProfile(folders);
+        await this.syncSettings(folders);
       }
 
       // Check IntegrationInbox from future shopping app
       const inboxCount = await this.ingestIntegrationInbox(folders);
 
-      // Daily backup check (at most once per calendar day)
+      // Daily backup check (at most once per calendar day) + retention pruning
       await this.maybeCreateDailyBackup(folders, now);
 
       const remaining = await db.count('sync_outbox');
-      await db.put('kv_meta', { key: 'last_synced_at', value: Date.now(), updatedAtMs: Date.now() });
+      if (!firstOpError) {
+        await db.put('kv_meta', { key: 'last_synced_at', value: Date.now(), updatedAtMs: Date.now() });
+      }
+      const nextState: SyncStateKind = !this.isOnline()
+        ? 'offline'
+        : firstOpError
+          ? 'error'
+          : remaining > 0
+            ? 'error'
+            : 'synced';
       this.emit({
-        state: remaining > 0 ? 'offline' : 'synced',
+        state: nextState,
         pendingCount: remaining,
-        lastSyncedAtMs: Date.now(),
-        lastError: null,
+        lastSyncedAtMs: firstOpError ? this.status.lastSyncedAtMs : Date.now(),
+        lastError: firstOpError ?? (remaining > 0 ? 'Część zmian czeka na ponowną próbę wysyłki.' : null),
         lastConflictCount: conflictsTotal,
         inboxItemsLoaded: inboxCount,
       });
@@ -404,7 +434,7 @@ export class SyncEngine {
     if (existing) {
       const remote = await this.drive.downloadJson<EcosystemEnvelope<UserProfile>>(existing.id);
       if (remote?.data && remote.data.updatedAtMs > local.updatedAtMs) {
-        local = await this.diary.saveProfile(remote.data);
+        local = await this.diary.saveProfile(remote.data, true);
       }
     }
     const envelope: EcosystemEnvelope<UserProfile> = {
@@ -420,9 +450,14 @@ export class SyncEngine {
   private async syncSettings(folders: EcosystemFolderIds): Promise<void> {
     const fileName = 'settings.json';
     const existing = await this.drive.findFile(fileName, folders.calorieTracker);
-    const local = await this.diary.getSettings();
-    // Never leak Client ID unnecessarily? Actually Client ID is public in OAuth2 SPA,
-    // and keeping it in settings helps sync across devices. Never store tokens here.
+    let local = await this.diary.getSettings();
+    if (existing) {
+      const remote = await this.drive.downloadJson<EcosystemEnvelope<AppSettings>>(existing.id);
+      if (remote?.data && (remote.data.updatedAtMs ?? 0) > (local.updatedAtMs ?? 0)) {
+        local = await this.diary.saveSettings(remote.data, true);
+      }
+    }
+    // Never store OAuth access tokens here — only user preferences & public SPA Client ID.
     const envelope: EcosystemEnvelope<AppSettings> = {
       schemaVersion: SCHEMA_VERSION,
       kind: 'calorie-tracker/settings',
@@ -503,20 +538,39 @@ export class SyncEngine {
     if (lastBackup?.value === today) return;
     await this.createBackup(folders, today);
     await db.put('kv_meta', { key: 'last_daily_backup_date', value: today, updatedAtMs: nowMs });
+    await this.pruneOldDailyBackups(folders, nowMs).catch(() => {});
+  }
+
+  private async pruneOldDailyBackups(folders: EcosystemFolderIds, nowMs: number): Promise<void> {
+    const settings = await this.diary.getSettings();
+    const retentionDays = Math.max(7, Math.min(365, settings.backupRetentionDays || 30));
+    const cutoffDate = localDate(nowMs - retentionDays * 86_400_000);
+    const files = await this.drive.listFolder(folders.backups);
+    const daily = files
+      .filter((f) => /^backup-daily-(\d{4}-\d{2}-\d{2})\.json$/.test(f.name))
+      .sort((a, b) => b.name.localeCompare(a.name));
+    // Always keep at least the 7 most recent daily backups regardless of date gap
+    for (let i = 7; i < daily.length; i++) {
+      const m = daily[i].name.match(/^backup-daily-(\d{4}-\d{2}-\d{2})\.json$/);
+      if (m && m[1] < cutoffDate) {
+        await this.drive.trashFile(daily[i].id).catch(() => {});
+      }
+    }
   }
 
   async createBackup(foldersArg?: EcosystemFolderIds, dateLabel = localDate(Date.now())): Promise<void> {
     const folders = foldersArg ?? (await this.ensureFolders());
-    const bundle = await this.exportAllData();
+    const bundle = await this.exportAllData({ includeDeleted: true });
     await this.drive.upsertJsonFile(folders.backups, `backup-daily-${dateLabel}.json`, bundle);
   }
 
-  async exportAllData(): Promise<Record<string, unknown>> {
+  async exportAllData(opts: { includeDeleted?: boolean } = {}): Promise<Record<string, unknown>> {
+    const includeDeleted = opts.includeDeleted ?? true;
     const [entries, customProducts, overrides, compositeMeals, profile, settings, inbox] = await Promise.all([
-      this.diary.getAllActiveEntries(),
-      this.catalog.getCustomProducts(false),
-      this.catalog.getAllOverrides(false),
-      this.diary.getCompositeMeals(false),
+      this.diary.getAllEntries(includeDeleted),
+      this.catalog.getCustomProducts(includeDeleted),
+      this.catalog.getAllOverrides(includeDeleted),
+      this.diary.getCompositeMeals(includeDeleted),
       this.diary.getProfile(),
       this.diary.getSettings(),
       this.diary.getActiveInboxPurchases(),
@@ -532,6 +586,134 @@ export class SyncEngine {
       overrides,
       compositeMeals,
       inbox,
+    };
+  }
+
+  async importFullBackupJson(
+    jsonText: string,
+    mode: 'merge' | 'replace' = 'merge',
+  ): Promise<{ entries: number; customProducts: number; overrides: number; compositeMeals: number }> {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(jsonText);
+    } catch {
+      throw new Error('Plik nie jest poprawnym formatem JSON.');
+    }
+    if (!parsed || typeof parsed !== 'object') {
+      throw new Error('Nieprawidłowa struktura kopii zapasowej.');
+    }
+    const obj = parsed as Record<string, unknown>;
+    if (obj.kind !== 'calorie-tracker/full-backup' && !Array.isArray(obj.entries)) {
+      throw new Error('Ten plik nie wygląda na kopię zapasową aplikacji Kalorie.');
+    }
+    const entries = Array.isArray(obj.entries) ? (obj.entries as ChronologicalLogEntry[]) : [];
+    const customProducts = Array.isArray(obj.customProducts)
+      ? (obj.customProducts as Array<CatalogProduct & { updatedAtMs?: number; deletedAtMs?: number | null }>)
+      : [];
+    const overrides = Array.isArray(obj.overrides) ? (obj.overrides as ProductOverride[]) : [];
+    const compositeMeals = Array.isArray(obj.compositeMeals) ? (obj.compositeMeals as CompositeMeal[]) : [];
+
+    for (const e of entries) {
+      if (!e || typeof e.entry_id !== 'string' || typeof e.date !== 'string' || typeof e.time !== 'string' || !e.totals) {
+        throw new Error('Kopia zawiera uszkodzony wpis dziennika — import przerwany.');
+      }
+    }
+
+    const db = await this.db();
+    if (mode === 'replace') {
+      await Promise.all([
+        db.clear('diary_entries'),
+        db.clear('custom_products'),
+        db.clear('product_overrides'),
+        db.clear('composite_meals'),
+      ]);
+    }
+
+    const affectedMonths = new Set<string>();
+    const tx = db.transaction('diary_entries', 'readwrite');
+    let importedEntries = 0;
+    for (const e of entries) {
+      const existing = mode === 'merge' ? await tx.store.get(e.entry_id) : undefined;
+      if (!existing || (e.updatedAtMs ?? 0) >= (existing.updatedAtMs ?? 0)) {
+        await tx.store.put({ ...e, month: e.date.slice(0, 7) });
+        affectedMonths.add(e.date.slice(0, 7));
+        importedEntries++;
+      }
+    }
+    await tx.done;
+
+    let importedCustom = 0;
+    if (customProducts.length > 0) {
+      const ctx = db.transaction('custom_products', 'readwrite');
+      for (const p of customProducts) {
+        if (!p || typeof p.product_id !== 'string') continue;
+        const existing = mode === 'merge' ? await ctx.store.get(p.product_id) : undefined;
+        if (!existing || (p.updatedAtMs ?? 0) >= (existing.updatedAtMs ?? 0)) {
+          await ctx.store.put({ ...p, id: p.product_id, updatedAtMs: p.updatedAtMs ?? Date.now() });
+          importedCustom++;
+        }
+      }
+      await ctx.done;
+    }
+
+    let importedOverrides = 0;
+    if (overrides.length > 0) {
+      const otx = db.transaction('product_overrides', 'readwrite');
+      for (const o of overrides) {
+        if (!o || typeof o.product_id !== 'string') continue;
+        const existing = mode === 'merge' ? await otx.store.get(o.product_id) : undefined;
+        if (!existing || (o.updatedAtMs ?? 0) >= (existing.updatedAtMs ?? 0)) {
+          await otx.store.put(o);
+          importedOverrides++;
+        }
+      }
+      await otx.done;
+    }
+
+    let importedMeals = 0;
+    if (compositeMeals.length > 0) {
+      const mtx = db.transaction('composite_meals', 'readwrite');
+      for (const m of compositeMeals) {
+        if (!m || typeof m.meal_id !== 'string') continue;
+        const existing = mode === 'merge' ? await mtx.store.get(m.meal_id) : undefined;
+        if (!existing || (m.updatedAtMs ?? 0) >= (existing.updatedAtMs ?? 0)) {
+          await mtx.store.put(m);
+          importedMeals++;
+        }
+      }
+      await mtx.done;
+    }
+
+    if (obj.profile && typeof obj.profile === 'object') {
+      const remoteProfile = obj.profile as UserProfile;
+      const curProfile = await this.diary.getProfile();
+      if (mode === 'replace' || (remoteProfile.updatedAtMs ?? 0) > (curProfile.updatedAtMs ?? 0)) {
+        await this.diary.saveProfile(remoteProfile, true);
+        await this.enqueueMutation('profile', undefined, false);
+      }
+    }
+    if (obj.settings && typeof obj.settings === 'object') {
+      const remoteSettings = obj.settings as AppSettings;
+      const curSettings = await this.diary.getSettings();
+      if (mode === 'replace' || (remoteSettings.updatedAtMs ?? 0) > (curSettings.updatedAtMs ?? 0)) {
+        await this.diary.saveSettings(remoteSettings, true);
+        await this.enqueueMutation('settings', undefined, false);
+      }
+    }
+
+    for (const month of affectedMonths) {
+      await this.enqueueMutation('monthly_log', month, false);
+    }
+    if (importedCustom > 0) await this.enqueueMutation('custom_products', undefined, false);
+    if (importedOverrides > 0) await this.enqueueMutation('overrides', undefined, false);
+    if (importedMeals > 0) await this.enqueueMutation('composite_meals', undefined, false);
+    this.scheduleBackgroundSync(500);
+
+    return {
+      entries: importedEntries,
+      customProducts: importedCustom,
+      overrides: importedOverrides,
+      compositeMeals: importedMeals,
     };
   }
 }

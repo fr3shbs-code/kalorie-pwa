@@ -5,16 +5,33 @@ import './styles/app.css';
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
-    const hadController = !!navigator.serviceWorker.controller;
+    const notifyUpdate = (reg: ServiceWorkerRegistration) => {
+      if (!reg.waiting) return;
+      window.dispatchEvent(new CustomEvent('kalorie-sw-update', { detail: { registration: reg } }));
+    };
+
     let reloaded = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!hadController || reloaded) return;
-      reloaded = true;
-      window.location.reload();
+      if (reloaded) return;
+      if ((window as { __kalorieUserSwReload?: boolean }).__kalorieUserSwReload) {
+        reloaded = true;
+        window.location.reload();
+      }
     });
+
     navigator.serviceWorker
       .register(`${import.meta.env.BASE_URL}sw.js`, { updateViaCache: 'none' })
       .then((reg) => {
+        notifyUpdate(reg);
+        reg.addEventListener('updatefound', () => {
+          const installing = reg.installing;
+          if (!installing) return;
+          installing.addEventListener('statechange', () => {
+            if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+              notifyUpdate(reg);
+            }
+          });
+        });
         void reg.update().catch(() => {});
       })
       .catch(() => {});

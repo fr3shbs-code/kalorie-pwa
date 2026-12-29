@@ -88,8 +88,9 @@ export class GisAuthService {
   private status: AuthStatus = 'unconfigured';
   private errorMessage: string | null = null;
   private silentAttemptInFlight = false;
-  private pendingResolve: ((token: string) => void) | null = null;
-  private pendingReject: ((err: Error) => void) | null = null;
+  private pendingWaiters: Array<{ resolve: (token: string) => void; reject: (err: Error) => void }> = [];
+  private requestInFlight = false;
+  private scriptLoadPromise: Promise<boolean> | null = null;
   private listeners = new Set<Listener>();
   private readonly getGoogle: () => GisNamespace | undefined;
   private readonly persistSession: boolean;
@@ -206,23 +207,23 @@ export class GisAuthService {
       callback: (resp: GisTokenResponse) => {
         const wasSilent = this.silentAttemptInFlight;
         this.silentAttemptInFlight = false;
+        this.requestInFlight = false;
+        const waiters = this.pendingWaiters.splice(0);
         if (resp.error || !resp.access_token) {
           if (wasSilent) {
             // Silent background refresh failed (e.g. Safari ITP) — do not show scary error
             this.status = this.wasPreviouslyConnected() ? 'expired' : 'signed_out';
             this.errorMessage = null;
             this.emit();
-            this.pendingReject?.(new Error('silent_refresh_failed'));
-            this.pendingResolve = null;
-            this.pendingReject = null;
+            const err = new Error('silent_refresh_failed');
+            for (const w of waiters) w.reject(err);
             return;
           }
           this.status = 'error';
           this.errorMessage = resp.error_description || resp.error || 'Autoryzacja Google nie powiodła się.';
           this.emit();
-          this.pendingReject?.(new Error(this.errorMessage));
-          this.pendingResolve = null;
-          this.pendingReject = null;
+          const err = new Error(this.errorMessage);
+          for (const w of waiters) w.reject(err);
           return;
         }
         const ttlSec = Math.max(60, Number(resp.expires_in) || 3600);
@@ -232,20 +233,19 @@ export class GisAuthService {
         this.errorMessage = null;
         this.saveSessionToStorage();
         this.emit();
-        this.pendingResolve?.(resp.access_token);
-        this.pendingResolve = null;
-        this.pendingReject = null;
+        for (const w of waiters) w.resolve(resp.access_token);
       },
       error_callback: (err) => {
         const wasSilent = this.silentAttemptInFlight;
         this.silentAttemptInFlight = false;
+        this.requestInFlight = false;
+        const waiters = this.pendingWaiters.splice(0);
         if (wasSilent) {
           this.status = this.wasPreviouslyConnected() ? 'expired' : 'signed_out';
           this.errorMessage = null;
           this.emit();
-          this.pendingReject?.(new Error('silent_refresh_failed'));
-          this.pendingResolve = null;
-          this.pendingReject = null;
+          const e = new Error('silent_refresh_failed');
+          for (const w of waiters) w.reject(e);
           return;
         }
         this.status = this.cachedAccessToken ? 'signed_in' : 'error';
@@ -255,12 +255,49 @@ export class GisAuthService {
             ? 'Przeglądarka zablokowała okno logowania Google. Zezwól na wyskakujące okna.'
             : err.message || `Błąd GIS: ${err.type}`;
         this.emit();
-        this.pendingReject?.(new Error(this.errorMessage));
-        this.pendingResolve = null;
-        this.pendingReject = null;
+        const e = new Error(this.errorMessage);
+        for (const w of waiters) w.reject(e);
       },
     });
     return this.tokenClient;
+  }
+
+  /** Dynamically injects the GIS script if the app booted offline and came back online. */
+  ensureScriptLoaded(): Promise<boolean> {
+    if (this.getGoogle()?.accounts?.oauth2) return Promise.resolve(true);
+    if (typeof document === 'undefined') return Promise.resolve(false);
+    if (this.scriptLoadPromise) return this.scriptLoadPromise;
+    this.scriptLoadPromise = new Promise<boolean>((resolve) => {
+      const existing = document.querySelector<HTMLScriptElement>('script[src*="accounts.google.com/gsi/client"]');
+      if (existing) {
+        const finish = () => {
+          this.scriptLoadPromise = null;
+          resolve(!!this.getGoogle()?.accounts?.oauth2);
+        };
+        existing.addEventListener('load', finish, { once: true });
+        existing.addEventListener('error', () => {
+          this.scriptLoadPromise = null;
+          resolve(false);
+        }, { once: true });
+        setTimeout(finish, 4000);
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = 'https://accounts.google.com/gsi/client';
+      script.async = true;
+      script.defer = true;
+      script.onload = () => {
+        this.scriptLoadPromise = null;
+        this.tryInitTokenClient();
+        resolve(!!this.getGoogle()?.accounts?.oauth2);
+      };
+      script.onerror = () => {
+        this.scriptLoadPromise = null;
+        resolve(false);
+      };
+      document.head.appendChild(script);
+    });
+    return this.scriptLoadPromise;
   }
 
   /**
@@ -275,34 +312,59 @@ export class GisAuthService {
     }
     const client = this.tryInitTokenClient();
     if (!client) {
+      void this.ensureScriptLoaded();
       this.status = 'error';
-      this.errorMessage = 'Skrypt Google Identity Services nie jest załadowany (sprawdź połączenie z internetem).';
+      this.errorMessage = 'Skrypt Google Identity Services ładuje się lub brak połączenia z internetem — spróbuj ponownie za chwilę.';
       this.emit();
       return Promise.reject(new Error(this.errorMessage));
     }
+
+    const promise = new Promise<string>((resolve, reject) => {
+      this.pendingWaiters.push({ resolve, reject });
+    });
+
+    if (this.requestInFlight) {
+      return promise;
+    }
+
+    this.requestInFlight = true;
     this.silentAttemptInFlight = prompt === 'none';
     if (!this.silentAttemptInFlight) {
       this.status = 'authenticating';
       this.errorMessage = null;
       this.emit();
     }
-    return new Promise<string>((resolve, reject) => {
-      this.pendingResolve = resolve;
-      this.pendingReject = reject;
-      client.requestAccessToken({ prompt });
-    });
+    client.requestAccessToken({ prompt });
+    return promise;
   }
 
   /**
    * Attempts a zero-UI silent token refresh (`prompt: 'none'`) when the user
    * previously connected Google Drive and the 1-hour token expired.
    */
-  trySilentRefresh(): Promise<string | null> {
-    if (!this.clientId || !this.wasPreviouslyConnected()) return Promise.resolve(null);
+  async trySilentRefresh(): Promise<string | null> {
+    if (!this.clientId || !this.wasPreviouslyConnected()) return null;
     const existing = this.getValidAccessToken();
-    if (existing) return Promise.resolve(existing);
-    if (!this.tryInitTokenClient()) return Promise.resolve(null);
+    if (existing) return existing;
+    if (!this.tryInitTokenClient()) {
+      const loaded = await this.ensureScriptLoaded();
+      if (!loaded || !this.tryInitTokenClient()) return null;
+    }
     return this.requestAccessTokenSync('none').catch(() => null);
+  }
+
+  /** Checks token expiration and notifies subscribers immediately if expired. */
+  checkExpiry(): boolean {
+    if (!this.cachedAccessToken) return this.status === 'expired';
+    if (Date.now() >= this.tokenExpiryTime - TOKEN_EXPIRY_BUFFER_MS) {
+      this.cachedAccessToken = null;
+      this.tokenExpiryTime = 0;
+      if (this.persistSession) safeRemoveStorage(SESSION_KEY);
+      this.status = 'expired';
+      this.emit();
+      return true;
+    }
+    return false;
   }
 
   /** Test/dev helper to inject an in-memory token without popping a browser dialog. */
@@ -317,14 +379,7 @@ export class GisAuthService {
 
   getValidAccessToken(): string | null {
     if (!this.cachedAccessToken) return null;
-    if (Date.now() >= this.tokenExpiryTime - TOKEN_EXPIRY_BUFFER_MS) {
-      this.cachedAccessToken = null;
-      this.tokenExpiryTime = 0;
-      if (this.persistSession) safeRemoveStorage(SESSION_KEY);
-      this.status = 'expired';
-      this.emit();
-      return null;
-    }
+    if (this.checkExpiry()) return null;
     return this.cachedAccessToken;
   }
 

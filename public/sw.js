@@ -1,16 +1,18 @@
 /**
- * App-Shell Service Worker (v7).
+ * App-Shell Service Worker (v8).
  *
  * Caching policy (iPhone Safari PWA safe):
  *  - Navigation / HTML (index.html, /): NETWORK-FIRST (cache: 'no-cache'), falling back
- *    to cache only when offline — guarantees iPhone PWA immediately loads new updates!
+ *    to cache only when offline — guarantees iPhone PWA always loads fresh deploys.
+ *  - Safe update activation: waits for explicit `{ type: 'SKIP_WAITING' }` message so
+ *    updates never reload the page mid-entry.
  *  - Hashed static assets (/assets/*), local WASM, manifest & culinary-reference:
  *    cache-first with background refresh.
  *  - NEVER caches /catalog/search/*, /catalog/details/*, /catalog/ean/* in CacheStorage
  *    (those shards are managed by IndexedDB with explicit 80 MB LRU eviction).
  *  - NetworkOnly for Google Identity Services, Google Drive API, and OpenFoodFacts live API.
  */
-const CACHE_NAME = 'kalorie-shell-v7';
+const CACHE_NAME = 'kalorie-shell-v8';
 const BASE = new URL('./', self.registration.scope).pathname;
 const PRECACHE_URLS = [
   `${BASE}manifest.json`,
@@ -21,8 +23,14 @@ const PRECACHE_URLS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE_URLS).catch(() => undefined)).then(() => self.skipWaiting()),
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE_URLS).catch(() => undefined)),
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', (event) => {

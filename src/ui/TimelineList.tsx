@@ -25,10 +25,18 @@ const TimelineRow: React.FC<{
   onDuplicate: () => void;
 }> = ({ entry, onSelect, onDelete, onDuplicate }) => {
   const [dx, setDx] = useState(0);
+  const [dragging, setDragging] = useState(false);
   const startRef = useRef<{ x: number; y: number; locked: 'none' | 'h' | 'v' } | null>(null);
+  const didSwipeRef = useRef(false);
 
   const onTouchStart = (e: React.TouchEvent) => {
     const t = e.touches[0];
+    // Preserve iOS Safari edge-swipe back navigation
+    if (t.clientX < 24) {
+      startRef.current = null;
+      return;
+    }
+    didSwipeRef.current = false;
     startRef.current = { x: t.clientX, y: t.clientY, locked: 'none' };
   };
 
@@ -43,9 +51,13 @@ const TimelineRow: React.FC<{
         s.locked = 'v';
         return;
       }
-      if (Math.abs(diffX) > 12) s.locked = 'h';
+      if (Math.abs(diffX) > 12) {
+        s.locked = 'h';
+        setDragging(true);
+      }
     }
     if (s.locked === 'h') {
+      didSwipeRef.current = true;
       setDx(Math.max(-120, Math.min(120, diffX)));
     }
   };
@@ -53,6 +65,7 @@ const TimelineRow: React.FC<{
   const onTouchEnd = () => {
     const curDx = dx;
     startRef.current = null;
+    setDragging(false);
     setDx(0);
     if (curDx <= -SWIPE_THRESHOLD) {
       navigator.vibrate?.(15);
@@ -61,9 +74,22 @@ const TimelineRow: React.FC<{
       navigator.vibrate?.(10);
       onDuplicate();
     }
+    if (didSwipeRef.current) {
+      setTimeout(() => {
+        didSwipeRef.current = false;
+      }, 120);
+    }
+  };
+
+  const onTouchCancel = () => {
+    startRef.current = null;
+    setDragging(false);
+    setDx(0);
+    didSwipeRef.current = false;
   };
 
   const isQuickWater =
+    entry.product_id === 'sys_water' ||
     entry.product_id === 'quick_water' ||
     (entry.totals.kcal === 0 &&
       entry.totals.protein_g === 0 &&
@@ -71,9 +97,12 @@ const TimelineRow: React.FC<{
       entry.totals.fat_g === 0 &&
       (entry.totals.micros.water_g ?? 0) > 0);
   const isQuickCaffeine =
+    entry.product_id === 'sys_caffeine' ||
     entry.product_id === 'quick_caffeine' ||
     entry.product_id.includes('caffeine') ||
     (entry.totals.kcal <= 5 && (entry.totals.micros.caffeine_mg ?? 0) >= 20);
+
+  const pastThreshold = Math.abs(dx) >= SWIPE_THRESHOLD;
 
   const cookingBadge = entry.cooking && entry.cooking.method !== 'none'
     ? [
@@ -89,21 +118,29 @@ const TimelineRow: React.FC<{
   return (
     <div className="swipe-row-wrap" data-testid="timeline-entry">
       <div
-        className="swipe-bg"
+        className={`swipe-bg ${pastThreshold ? 'threshold' : ''}`}
         style={{
-          background: dx > 10 ? 'rgba(94, 158, 255, 0.16)' : dx < -10 ? 'rgba(229, 83, 83, 0.2)' : 'transparent',
+          background:
+            dx > 10
+              ? pastThreshold ? 'rgba(94, 158, 255, 0.3)' : 'rgba(94, 158, 255, 0.14)'
+              : dx < -10
+                ? pastThreshold ? 'rgba(229, 83, 83, 0.34)' : 'rgba(229, 83, 83, 0.16)'
+                : 'transparent',
         }}
       >
-        <span className="swipe-bg-dup" style={{ opacity: dx > 15 ? 1 : 0 }}>Duplikuj</span>
-        <span className="swipe-bg-del" style={{ opacity: dx < -15 ? 1 : 0 }}>Usuń</span>
+        <span className="swipe-bg-dup" style={{ opacity: dx > 15 ? (pastThreshold ? 1 : 0.72) : 0 }}>Duplikuj</span>
+        <span className="swipe-bg-del" style={{ opacity: dx < -15 ? (pastThreshold ? 1 : 0.72) : 0 }}>Usuń</span>
       </div>
 
       <div
         role="button"
         tabIndex={0}
-        className="timeline-card"
+        className={`timeline-card ${dragging ? 'dragging' : ''}`}
         style={{ transform: dx ? `translateX(${dx}px)` : undefined }}
-        onClick={onSelect}
+        onClick={() => {
+          if (didSwipeRef.current) return;
+          onSelect();
+        }}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
@@ -113,6 +150,7 @@ const TimelineRow: React.FC<{
         onTouchStart={onTouchStart}
         onTouchMove={onTouchMove}
         onTouchEnd={onTouchEnd}
+        onTouchCancel={onTouchCancel}
       >
         <div className="timeline-time" data-testid="entry-time">{entry.time}</div>
         <div className="timeline-info">

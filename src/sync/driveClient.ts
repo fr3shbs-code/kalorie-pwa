@@ -96,11 +96,19 @@ export class DriveApiClient {
   }
 
   async listFolder(parentId: string, pageSize = 100): Promise<DriveFileMeta[]> {
-    const q = encodeURIComponent(`'${escapeDriveQuery(parentId)}' in parents and trashed = false`);
-    const url = `${DRIVE_API}/files?q=${q}&fields=files(id,name,mimeType,modifiedTime,version,size)&orderBy=modifiedTime%20desc&pageSize=${pageSize}`;
-    const res = await this.request(url);
-    const data = (await res.json()) as { files?: DriveFileMeta[] };
-    return data.files ?? [];
+    const files: DriveFileMeta[] = [];
+    let pageToken: string | undefined;
+    for (let page = 0; page < 20; page++) {
+      const q = encodeURIComponent(`'${escapeDriveQuery(parentId)}' in parents and trashed = false`);
+      const tokenParam = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : '';
+      const url = `${DRIVE_API}/files?q=${q}&fields=nextPageToken,files(id,name,mimeType,modifiedTime,version,size)&orderBy=modifiedTime%20desc&pageSize=${pageSize}${tokenParam}`;
+      const res = await this.request(url);
+      const data = (await res.json()) as { files?: DriveFileMeta[]; nextPageToken?: string };
+      if (Array.isArray(data.files)) files.push(...data.files);
+      if (!data.nextPageToken) break;
+      pageToken = data.nextPageToken;
+    }
+    return files;
   }
 
   async ensureFolder(name: string, parentId?: string): Promise<string> {
@@ -206,6 +214,17 @@ export class DriveApiClient {
     await this.request(
       `${DRIVE_API}/files/${encodeURIComponent(fileId)}?addParents=${encodeURIComponent(toParentId)}&removeParents=${encodeURIComponent(fromParentId)}&fields=id`,
       { method: 'PATCH' },
+    );
+  }
+
+  async trashFile(fileId: string): Promise<void> {
+    await this.request(
+      `${DRIVE_API}/files/${encodeURIComponent(fileId)}?fields=id,trashed`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+        body: JSON.stringify({ trashed: true }),
+      },
     );
   }
 }

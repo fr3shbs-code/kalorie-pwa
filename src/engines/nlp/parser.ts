@@ -75,7 +75,12 @@ const PORTION_RE = new RegExp(
 );
 
 const WORD_NUMBERS: Record<string, number> = {
-  jeden: 1, jedna: 1, jedno: 1, dwa: 2, dwie: 2, trzy: 3, cztery: 4, piec: 5, szesc: 6,
+  jeden: 1, jedna: 1, jedno: 1, jednym: 1,
+  dwa: 2, dwie: 2, dwoch: 2, dwoma: 2,
+  trzy: 3, trzech: 3, trzema: 3,
+  cztery: 4, czterech: 4, czterema: 4,
+  piec: 5, pieciu: 5, szesc: 6, szesciu: 6,
+  siedem: 7, osiem: 8, dziewiec: 9, dziesiec: 10,
   pol: 0.5, polowa: 0.5, polowka: 0.5, poltora: 1.5, cwierc: 0.25,
 };
 
@@ -116,11 +121,15 @@ const PREP_STOPWORDS = new Set([
 export function parsePolishNaturalLanguage(input: string): ParsedNLEntry {
   const rawInput = input ?? '';
   let text = ` ${foldPolish(rawInput)} `.replace(/\s+/g, ' ');
-  // re-attach decimal commas that fold turned into spaces: "1 5 kg" originally "1,5 kg"
-  const decimalFix = rawInput.match(/(\d+)[,.](\d+)\s?(kg|g|ml|l|dag|dkg)/i);
-  if (decimalFix) {
-    text = text.replace(`${decimalFix[1]} ${decimalFix[2]} ${decimalFix[3].toLowerCase()}`, `${decimalFix[1]}.${decimalFix[2]} ${decimalFix[3].toLowerCase()}`);
-  }
+  // Re-attach decimal commas/dots with OR without space before unit ("1,5kg" -> "1 5kg", "0,5 l" -> "0 5 l")
+  text = text.replace(
+    /(\d+)\s+(\d+)(\s?(?:kg|g|ml|l|dag|dkg)\b)/gi,
+    (_m, a: string, b: string, u: string) => {
+      // Only merge if rawInput actually had comma/dot between a and b
+      const re = new RegExp(`${a}[,.]${b}\\s?${u.trim()}`, 'i');
+      return re.test(rawInput) ? `${a}.${b}${u}` : `${a} ${b}${u}`;
+    },
+  );
   text = text.trim();
   let confidence = 0.4;
 
@@ -183,12 +192,12 @@ export function parsePolishNaturalLanguage(input: string): ParsedNLEntry {
     }
   }
 
-  // 4. Cooking attributes
+  // 4. Cooking attributes — NOTE: only 'na'/'w'/'bez' indicate cooking fat; 'z masłem' / 'z oliwą' can be cold ("kanapka z masłem", "sałatka z oliwą")!
   let method: CookingMethod = 'none';
   for (const r of METHOD_RULES) if (r.re.test(text)) { method = r.value; break; }
   let fatType: CookingFatType = 'none';
   let fatExplicit = false;
-  const fatContext = /\b(na|w|z|ze|bez)\s+(masl|oliw|olej|smalc|spray|tluszcz|suchej)\w*/.test(text) || /\bsprayu?\b/.test(text);
+  const fatContext = /\b(na|w|bez)\s+(masl|oliw|olej|smalc|spray|tluszcz|suchej)\w*/.test(text) || /\bsprayu?\b/.test(text);
   let methodPre: CookingMethod = 'none';
   for (const r of METHOD_RULES) if (r.re.test(text)) { methodPre = r.value; break; }
   if (fatContext || methodPre !== 'none') {
@@ -197,7 +206,7 @@ export function parsePolishNaturalLanguage(input: string): ParsedNLEntry {
   let doneness: MeatDoneness | undefined;
   for (const r of DONENESS_RULES) if (r.re.test(text)) { doneness = r.value; break; }
   const breaded = BREADED_RE.test(text);
-  // "na maśle" alone implies pan-frying
+  // "na maśle" alone implies pan-frying (cold "z masłem" already excluded above)
   if (method === 'none' && fatExplicit && fatType !== 'none') method = 'pan_fry';
   if (method === 'none' && breaded) method = 'pan_fry';
   if (method === 'none' && doneness) method = 'pan_fry';

@@ -30,13 +30,13 @@ interface StapleSeed {
 const SEEDS: StapleSeed[] = [
   // Owoce świeże
   {
-    id: 'pl_jezyny', name: 'Jeżyny (świeże)', aliases: ['jeżyna', 'jezyny', 'jeżyny świeże', 'jeżyny lidl', 'jeżyny biedronka'],
+    id: 'pl_jezyny', name: 'Jeżyny (świeże)', aliases: ['jeżyna', 'jezyny', 'jeżyny świeże'],
     category: 'fruits', kcal: 43, p: 1.4, c: 9.6, sug: 4.9, fib: 5.3, f: 0.5, sat: 0.0, salt: 0.0,
     micros: { vitamin_c_mg: 21, vitamin_k_ug: 19.8, vitamin_e_mg: 1.17, vitamin_a_ug: 11, vitamin_b9_ug: 25, potassium_mg: 162, calcium_mg: 29, magnesium_mg: 20, iron_mg: 0.62, zinc_mg: 0.53, phosphorus_mg: 22, copper_mg: 0.165, sodium_mg: 1, water_g: 88.2 },
     portions: [{ label: '1 opakowanie (125g)', grams: 125, isDefault: true }, { label: '1 garść (60g)', grams: 60 }, { label: '100g', grams: 100 }],
   },
   {
-    id: 'pl_maliny', name: 'Maliny (świeże)', aliases: ['malina', 'maliny świeże', 'maliny lidl', 'maliny biedronka'],
+    id: 'pl_maliny', name: 'Maliny (świeże)', aliases: ['malina', 'maliny świeże'],
     category: 'fruits', kcal: 52, p: 1.2, c: 11.9, sug: 4.4, fib: 6.5, f: 0.7, sat: 0.0, salt: 0.0,
     micros: { vitamin_c_mg: 26.2, vitamin_k_ug: 7.8, vitamin_e_mg: 0.87, vitamin_b9_ug: 21, potassium_mg: 151, calcium_mg: 25, magnesium_mg: 22, iron_mg: 0.69, zinc_mg: 0.42, phosphorus_mg: 29, sodium_mg: 1, water_g: 85.8 },
     portions: [{ label: '1 opakowanie (125g)', grams: 125, isDefault: true }, { label: '1 garść (60g)', grams: 60 }, { label: '100g', grams: 100 }],
@@ -224,7 +224,7 @@ const SEEDS: StapleSeed[] = [
     portions: [{ label: '1 porcja (50g)', grams: 50, isDefault: true }],
   },
   {
-    id: 'pl_rukola', name: 'Rukola (świeża)', aliases: ['rukola lidl', 'rukola biedronka'],
+    id: 'pl_rukola', name: 'Rukola (świeża)', aliases: ['rukola'],
     category: 'vegetables', cooking_category: 'veg_leafy', kcal: 25, p: 2.6, c: 3.7, sug: 2.1, fib: 1.6, f: 0.7, sat: 0.1, salt: 0.07,
     micros: { vitamin_k_ug: 108.6, vitamin_a_ug: 119, vitamin_b9_ug: 97, vitamin_c_mg: 15, calcium_mg: 160, potassium_mg: 369, magnesium_mg: 47, iron_mg: 1.46, sodium_mg: 27, water_g: 91.7 },
     portions: [{ label: '1 garść (25g)', grams: 25, isDefault: true }, { label: '1 opakowanie (100g)', grams: 100 }],
@@ -256,7 +256,7 @@ const SEEDS: StapleSeed[] = [
     portions: [{ label: '1 opakowanie (200g)', grams: 200, isDefault: true }, { label: '150g', grams: 150 }],
   },
   {
-    id: 'pl_skyr_naturalny', name: 'Skyr naturalny (jogurt islandzki)', aliases: ['skyr', 'skyr pilos', 'skyr fruvita'],
+    id: 'pl_skyr_naturalny', name: 'Skyr naturalny (jogurt islandzki)', aliases: ['skyr'],
     category: 'dairy', kcal: 64, p: 12.0, c: 4.0, sug: 4.0, fib: 0, f: 0.0, sat: 0.0, salt: 0.1,
     micros: { calcium_mg: 150, phosphorus_mg: 165, potassium_mg: 155, vitamin_b12_ug: 0.8, vitamin_b2_mg: 0.22, sodium_mg: 40, water_g: 83.0 },
     portions: [{ label: '1 kubek (150g)', grams: 150, isDefault: true }, { label: '1 duże opakowanie (450g)', grams: 450 }],
@@ -398,13 +398,13 @@ const SEEDS: StapleSeed[] = [
     portions: [{ label: '1 plaster (22g)', grams: 22, isDefault: true }, { label: '2 plastry (44g)', grams: 44 }, { label: '30g', grams: 30 }],
   },
   {
-    id: 'pl_serek_smietankowy', name: 'Serek śmietankowy (do smarowania)', aliases: ['serek śmietankowy', 'serek smietankowy', 'serek kremowy', 'almette', 'philadelphia', 'serek kanapkowy'],
+    id: 'pl_serek_smietankowy', name: 'Serek śmietankowy (do smarowania)', aliases: ['serek śmietankowy', 'serek smietankowy', 'serek kremowy', 'serek kanapkowy'],
     category: 'dairy', kcal: 245, p: 6.2, c: 3.8, sug: 3.5, fib: 0, f: 23.0, sat: 15.2, salt: 0.85,
     micros: { calcium_mg: 98, vitamin_a_ug: 230, vitamin_b2_mg: 0.19, phosphorus_mg: 105, potassium_mg: 130, sodium_mg: 340, water_g: 65.0 },
     portions: [{ label: '1 łyżeczka (10g)', grams: 10 }, { label: '1 porcja na kanapkę (20g)', grams: 20, isDefault: true }, { label: '30g', grams: 30 }],
   },
   {
-    id: 'pl_majonez', name: 'Majonez (klasyczny)', aliases: ['majonez', 'majonez winiary', 'majonez kielecki'],
+    id: 'pl_majonez', name: 'Majonez (klasyczny)', aliases: ['majonez'],
     category: 'sauces_condiments', kcal: 680, p: 1.0, c: 2.2, sug: 1.8, fib: 0, f: 74.0, sat: 6.5, salt: 1.25,
     micros: { vitamin_e_mg: 11.5, vitamin_k_ug: 65, sodium_mg: 500, potassium_mg: 20, water_g: 21.0 },
     portions: [{ label: '1 łyżeczka (8g)', grams: 8 }, { label: '1 łyżka (15g)', grams: 15, isDefault: true }, { label: '2 łyżki (30g)', grams: 30 }],
@@ -441,13 +441,13 @@ const SEEDS: StapleSeed[] = [
   },
   {
     id: 'pl_jajko', name: 'Jajko (kurze, klasa M/L)', aliases: ['jajko', 'jajka', 'jajo', 'jajecznica'],
-    category: 'eggs', kcal: 143, p: 12.6, c: 0.7, sug: 0.4, fib: 0, f: 9.5, sat: 3.1, salt: 0.35,
+    category: 'eggs', cooking_category: 'eggs', kcal: 143, p: 12.6, c: 0.7, sug: 0.4, fib: 0, f: 9.5, sat: 3.1, salt: 0.35,
     micros: { vitamin_b12_ug: 0.89, vitamin_d_ug: 2.0, vitamin_a_ug: 160, vitamin_b2_mg: 0.457, vitamin_b5_mg: 1.53, selenium_ug: 30.7, phosphorus_mg: 198, iron_mg: 1.75, zinc_mg: 1.29, potassium_mg: 138, calcium_mg: 56, sodium_mg: 142, water_g: 76.2 },
     portions: [{ label: '1 jajko (56g)', grams: 56 }, { label: '2 jajka (112g)', grams: 112, isDefault: true }, { label: '3 jajka (168g)', grams: 168 }],
   },
   {
     id: 'pl_platki_owsiane', name: 'Płatki owsiane (górskie)', aliases: ['płatki owsiane', 'platki owsiane', 'owsianka'],
-    category: 'grains_pasta', cooking_category: 'groats_buckwheat', kcal: 379, p: 13.2, c: 67.7, sug: 1.0, fib: 10.1, f: 6.5, sat: 1.1, salt: 0.01,
+    category: 'grains_pasta', cooking_category: 'oats', kcal: 379, p: 13.2, c: 67.7, sug: 1.0, fib: 10.1, f: 6.5, sat: 1.1, salt: 0.01,
     micros: { magnesium_mg: 138, phosphorus_mg: 410, potassium_mg: 362, iron_mg: 4.25, zinc_mg: 3.64, vitamin_b1_mg: 0.46, vitamin_b5_mg: 1.12, copper_mg: 0.39, sodium_mg: 6, water_g: 10.8 },
     portions: [{ label: '1 łyżka (10g)', grams: 10 }, { label: '1 porcja (60g)', grams: 60, isDefault: true }, { label: '100g', grams: 100 }],
   },
@@ -468,6 +468,110 @@ const SEEDS: StapleSeed[] = [
     category: 'fruits', kcal: 52, p: 0.3, c: 13.8, sug: 10.4, fib: 2.4, f: 0.2, sat: 0.0, salt: 0.0,
     micros: { vitamin_c_mg: 4.6, potassium_mg: 107, vitamin_k_ug: 2.2, magnesium_mg: 5, sodium_mg: 1, water_g: 85.6 },
     portions: [{ label: '1 średnie jabłko (180g)', grams: 180, isDefault: true }],
+  },
+
+  // Dodatkowe codzienne polskie braki wykryte w symulacji 30 dni
+  {
+    id: 'pl_jogurt_naturalny', name: 'Jogurt naturalny (2%)', aliases: ['jogurt naturalny', 'jogurt'],
+    category: 'dairy', kcal: 61, p: 4.3, c: 5.0, sug: 4.8, fib: 0, f: 2.5, sat: 1.6, salt: 0.12,
+    micros: { calcium_mg: 140, phosphorus_mg: 110, potassium_mg: 155, vitamin_b12_ug: 0.5, vitamin_b2_mg: 0.2, sodium_mg: 50, water_g: 87.5 },
+    portions: [{ label: '1 kubek (180g)', grams: 180, isDefault: true }, { label: '1 łyżka (25g)', grams: 25 }],
+  },
+  {
+    id: 'pl_smietana_18', name: 'Śmietana 18%', aliases: ['śmietana', 'smietana', 'śmietana 18', 'śmietana 12%'],
+    category: 'dairy', kcal: 186, p: 2.5, c: 3.6, sug: 3.5, fib: 0, f: 18.0, sat: 11.5, salt: 0.1,
+    micros: { calcium_mg: 90, vitamin_a_ug: 165, phosphorus_mg: 70, potassium_mg: 110, sodium_mg: 38, water_g: 75.0 },
+    portions: [{ label: '1 łyżka (20g)', grams: 20, isDefault: true }, { label: '2 łyżki (40g)', grams: 40 }],
+  },
+  {
+    id: 'pl_maslanka', name: 'Maślanka (naturalna)', aliases: ['maślanka', 'maslanka'],
+    category: 'dairy', kcal: 46, p: 3.4, c: 4.8, sug: 4.8, fib: 0, f: 1.4, sat: 0.9, salt: 0.12,
+    micros: { calcium_mg: 115, potassium_mg: 150, vitamin_b12_ug: 0.4, sodium_mg: 48, water_g: 90.0 },
+    portions: [{ label: '1 szklanka (250ml)', grams: 250, isDefault: true }],
+  },
+  {
+    id: 'pl_chleb_tostowy', name: 'Chleb tostowy (pszenny)', aliases: ['chleb tostowy', 'tost', 'tosty'],
+    category: 'bakery', kcal: 266, p: 8.6, c: 49.5, sug: 4.2, fib: 2.7, f: 3.5, sat: 0.7, salt: 1.25,
+    micros: { iron_mg: 1.8, calcium_mg: 45, potassium_mg: 120, magnesium_mg: 22, sodium_mg: 500, water_g: 35.0 },
+    portions: [{ label: '1 kromka (28g)', grams: 28 }, { label: '2 kromki (56g)', grams: 56, isDefault: true }],
+  },
+  {
+    id: 'pl_tortilla_wrap', name: 'Tortilla pszenna (wrap)', aliases: ['tortilla', 'wrap', 'placek tortilla'],
+    category: 'bakery', kcal: 312, p: 8.3, c: 51.0, sug: 2.8, fib: 3.1, f: 7.8, sat: 2.8, salt: 1.6,
+    micros: { iron_mg: 2.1, calcium_mg: 90, potassium_mg: 140, sodium_mg: 640, water_g: 30.0 },
+    portions: [{ label: '1 placek (62g)', grams: 62, isDefault: true }],
+  },
+  {
+    id: 'pl_ryz_bialy', name: 'Ryż biały (suchy)', aliases: ['ryż', 'ryz', 'ryż biały', 'ryz bialy', 'ryż jaśminowy', 'ryż basmati'],
+    category: 'grains_pasta', cooking_category: 'rice_white', kcal: 358, p: 6.7, c: 79.0, sug: 0.1, fib: 1.3, f: 0.6, sat: 0.2, salt: 0.01,
+    micros: { magnesium_mg: 25, phosphorus_mg: 115, potassium_mg: 115, selenium_ug: 15.1, vitamin_b1_mg: 0.07, vitamin_b3_mg: 1.6, sodium_mg: 5, water_g: 12.0 },
+    portions: [{ label: '1/2 woreczka (50g)', grams: 50 }, { label: '1 woreczek (100g)', grams: 100, isDefault: true }],
+  },
+  {
+    id: 'pl_makaron_pszenny', name: 'Makaron pszenny (suchy)', aliases: ['makaron', 'spaghetti', 'penne', 'makaron świderki'],
+    category: 'grains_pasta', cooking_category: 'pasta', kcal: 357, p: 12.5, c: 71.0, sug: 2.7, fib: 3.2, f: 1.5, sat: 0.3, salt: 0.02,
+    micros: { magnesium_mg: 53, phosphorus_mg: 189, potassium_mg: 223, iron_mg: 1.3, zinc_mg: 1.4, selenium_ug: 26, sodium_mg: 6, water_g: 10.5 },
+    portions: [{ label: '1 porcja sucha (80g)', grams: 80, isDefault: true }, { label: '100g', grams: 100 }],
+  },
+  {
+    id: 'pl_sos_pomidorowy', name: 'Sos pomidorowy (passata)', aliases: ['sos pomidorowy', 'passata', 'przecier pomidorowy'],
+    category: 'sauces_condiments', kcal: 32, p: 1.5, c: 5.5, sug: 4.2, fib: 1.6, f: 0.3, sat: 0.0, salt: 0.65,
+    micros: { potassium_mg: 320, vitamin_c_mg: 12, vitamin_a_ug: 45, sodium_mg: 260, water_g: 90.0 },
+    portions: [{ label: '1 porcja (100g)', grams: 100, isDefault: true }, { label: '2 łyżki (40g)', grams: 40 }],
+  },
+  {
+    id: 'pl_parmezan', name: 'Ser Parmezan (tarty)', aliases: ['parmezan', 'parmigiano', 'grana padano'],
+    category: 'dairy', kcal: 420, p: 38.0, c: 3.2, sug: 0.8, fib: 0, f: 28.5, sat: 17.5, salt: 1.9,
+    micros: { calcium_mg: 1184, phosphorus_mg: 694, zinc_mg: 4.2, vitamin_b12_ug: 2.3, vitamin_a_ug: 250, sodium_mg: 760, water_g: 29.0 },
+    portions: [{ label: '1 łyżka (10g)', grams: 10 }, { label: '1 porcja (20g)', grams: 20, isDefault: true }],
+  },
+  {
+    id: 'pl_kabanosy', name: 'Kabanosy (klasyczne)', aliases: ['kabanosy', 'kabanos'],
+    category: 'meat_poultry', kcal: 485, p: 24.0, c: 2.0, sug: 1.0, fib: 0, f: 42.0, sat: 16.0, salt: 3.1,
+    micros: { vitamin_b1_mg: 0.45, vitamin_b12_ug: 1.2, zinc_mg: 2.8, phosphorus_mg: 260, potassium_mg: 350, sodium_mg: 1240, water_g: 28.0 },
+    portions: [{ label: '1 porcja (50g)', grams: 50, isDefault: true }, { label: '1 opakowanie (120g)', grams: 120 }],
+  },
+  {
+    id: 'pl_parowki', name: 'Parówki (klasyczne)', aliases: ['parówki', 'parowki', 'parówka', 'parowka'],
+    category: 'meat_poultry', kcal: 245, p: 13.5, c: 1.8, sug: 1.0, fib: 0, f: 20.5, sat: 7.8, salt: 2.0,
+    micros: { vitamin_b12_ug: 1.1, zinc_mg: 1.8, phosphorus_mg: 170, potassium_mg: 210, sodium_mg: 800, water_g: 62.0 },
+    portions: [{ label: '1 sztuka (45g)', grams: 45 }, { label: '2 sztuki (90g)', grams: 90, isDefault: true }],
+  },
+  {
+    id: 'pl_tunczyk', name: 'Tuńczyk w sosie własnym', aliases: ['tuńczyk', 'tunczyk'],
+    category: 'fish_seafood', kcal: 108, p: 24.0, c: 0, sug: 0, fib: 0, f: 1.1, sat: 0.3, salt: 1.1,
+    micros: { selenium_ug: 80, vitamin_b12_ug: 2.5, vitamin_b3_mg: 10, vitamin_d_ug: 2.0, potassium_mg: 240, phosphorus_mg: 200, sodium_mg: 440, water_g: 73.0 },
+    portions: [{ label: '1 mała puszka po odsączeniu (120g)', grams: 120, isDefault: true }],
+  },
+  {
+    id: 'pl_hummus', name: 'Hummus (klasyczny)', aliases: ['hummus', 'humus'],
+    category: 'legumes_nuts', kcal: 245, p: 7.2, c: 15.0, sug: 1.2, fib: 5.5, f: 17.5, sat: 2.3, salt: 1.1,
+    micros: { magnesium_mg: 60, iron_mg: 2.2, potassium_mg: 230, phosphorus_mg: 150, vitamin_b9_ug: 70, sodium_mg: 440, water_g: 58.0 },
+    portions: [{ label: '2 łyżki (40g)', grams: 40, isDefault: true }, { label: '1/2 opakowania (100g)', grams: 100 }],
+  },
+  {
+    id: 'pl_kawa_czarna', name: 'Kawa czarna (napar)', aliases: ['kawa', 'kawa czarna', 'americano', 'espresso'],
+    category: 'beverages', kcal: 2, p: 0.1, c: 0, sug: 0, fib: 0, f: 0, sat: 0, salt: 0,
+    micros: { caffeine_mg: 40, potassium_mg: 49, magnesium_mg: 3, water_g: 99.4 },
+    portions: [{ label: '1 filiżanka (200ml)', grams: 200, isDefault: true }, { label: '1 kubek (300ml)', grams: 300 }],
+  },
+  {
+    id: 'pl_herbata', name: 'Herbata czarna (napar, bez cukru)', aliases: ['herbata', 'herbata czarna', 'herbata zielona'],
+    category: 'beverages', kcal: 1, p: 0, c: 0.2, sug: 0, fib: 0, f: 0, sat: 0, salt: 0,
+    micros: { caffeine_mg: 20, potassium_mg: 37, water_g: 99.7 },
+    portions: [{ label: '1 kubek (250ml)', grams: 250, isDefault: true }],
+  },
+  {
+    id: 'pl_cukier', name: 'Cukier biały', aliases: ['cukier', 'cukru', 'cukrem'],
+    category: 'sweets_snacks', kcal: 400, p: 0, c: 100, sug: 100, fib: 0, f: 0, sat: 0, salt: 0,
+    micros: { sodium_mg: 0, water_g: 0 },
+    portions: [{ label: '1 łyżeczka (5g)', grams: 5, isDefault: true }, { label: '2 łyżeczki (10g)', grams: 10 }],
+  },
+  {
+    id: 'pl_piers_kurczaka', name: 'Pierś z kurczaka (surowa)', aliases: ['pierś z kurczaka', 'piers z kurczaka', 'kurczak', 'filet z kurczaka'],
+    category: 'meat_poultry', cooking_category: 'poultry_breast', kcal: 114, p: 21.5, c: 0, sug: 0, fib: 0, f: 2.6, sat: 0.7, salt: 0.13,
+    micros: { vitamin_b3_mg: 11.2, vitamin_b6_mg: 0.6, vitamin_b12_ug: 0.3, potassium_mg: 334, phosphorus_mg: 213, selenium_ug: 22.8, magnesium_mg: 28, zinc_mg: 0.8, sodium_mg: 52, water_g: 74.9 },
+    portions: [{ label: '1 filet (200g)', grams: 200, isDefault: true }, { label: '150g', grams: 150 }],
   },
 ];
 

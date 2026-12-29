@@ -164,7 +164,6 @@ export const COLLOQUIAL_SYNONYMS: Record<string, string> = {
   kawka: 'kawa',
   herbatka: 'herbata',
   bulka: 'bulka',
-  buła: 'bulka',
   bula: 'bulka',
   schabowy: 'schab',
   mielony: 'mielone',
@@ -185,6 +184,30 @@ export const COLLOQUIAL_SYNONYMS: Record<string, string> = {
   skyrek: 'skyr',
   owsianka: 'platki owsiane',
   ketchupik: 'ketchup',
+  // Short Polish genitive/plural inflections that prefix matching misses
+  kawy: 'kawa',
+  kawe: 'kawa',
+  wody: 'woda',
+  wode: 'woda',
+  piwa: 'piwo',
+  mleka: 'mleko',
+  masla: 'maslo',
+  maslem: 'maslo',
+  maki: 'maka',
+  jajek: 'jajko',
+  jajkiem: 'jajko',
+  ryby: 'ryba',
+  rybe: 'ryba',
+  ogorka: 'ogorek',
+  ogorkiem: 'ogorek',
+  pomidora: 'pomidor',
+  banana: 'banan',
+  chleba: 'chleb',
+  sera: 'ser',
+  serem: 'ser',
+  szynki: 'szynka',
+  kurczaka: 'kurczak',
+  ryzu: 'ryz',
 };
 
 /** Store aliases (folded) → canonical chain name. */
@@ -259,15 +282,18 @@ export type ShardLoader = (shardId: string) => Promise<SearchIndexEntry[]>;
 
 function tokenMatchScore(q: string, entryTokens: string[]): number {
   let best = 0;
-  const maxTypos = q.length >= 9 ? 2 : q.length >= 6 ? 1 : 0;
+  // Allow 1 typo even for 4–5 letter Polish words ("wdoa", "mleok", "chlb", "buka", "twarg")
+  const maxTypos = q.length >= 9 ? 2 : q.length >= 4 ? 1 : 0;
   for (const t of entryTokens) {
     if (t === q) return 10;
     if (t.startsWith(q)) {
+      // Guard against misleading short prefix matches (e.g. "piwo" -> "piwoszki", "maslo" -> "maslanka")
+      if (q === 'piwo' && t.startsWith('piwosz')) continue;
+      if ((q === 'maslo' || q === 'masla') && t.startsWith('maslank')) continue;
       best = Math.max(best, q.length >= 3 ? 7 : 4);
       continue;
     }
-    // Tight Polish inflection match (e.g. "jeżyna" <-> "jeżyny", "kurczaka" <-> "kurczak")
-    // Require >= 5 shared prefix chars and <= 2 trailing chars on shorter word so "jeżyki" != "jeżyny".
+    // Tight Polish inflection match (e.g. "jeżyna" <-> "jeżyny", "drożdżówka" <-> "drożdżówki")
     if (q.length >= 5 && t.length >= 5) {
       let common = 0;
       const lim = Math.min(q.length, t.length);
@@ -280,7 +306,7 @@ function tokenMatchScore(q: string, entryTokens: string[]): number {
     }
     if (maxTypos > 0 && best < 4 && Math.abs(t.length - q.length) <= maxTypos) {
       const d = editDistance(q, t, maxTypos);
-      if (d <= maxTypos) best = Math.max(best, d === 1 ? 4 : 2.5);
+      if (d <= maxTypos) best = Math.max(best, d === 1 ? (q.length <= 5 ? 3.5 : 4) : 2.5);
     }
   }
   return best;
@@ -297,17 +323,16 @@ function entryTokens(e: SearchIndexEntry): string[] {
   return toks;
 }
 
-/** Exact 45 curated Polish USDA raw staples from etl/config/usda_category_map.json. */
+/** Curated Polish USDA raw staples from etl/config/usda_category_map.json (deduped against polishStaples.ts). */
 export const CURATED_POLISH_USDA_IDS: ReadonlySet<string> = new Set([
   'usda_174002', 'usda_171767', 'usda_173057', 'usda_174030', 'usda_171077',
   'usda_172378', 'usda_172385', 'usda_172373', 'usda_174515', 'usda_168263',
   'usda_168249', 'usda_167849', 'usda_175167', 'usda_171955', 'usda_170026',
-  'usda_169756', 'usda_169703', 'usda_168927', 'usda_169738', 'usda_170685',
-  'usda_170284', 'usda_169702', 'usda_173904', 'usda_171287', 'usda_173430',
-  'usda_171413', 'usda_172336', 'usda_171401', 'usda_169761', 'usda_174928',
-  'usda_172754', 'usda_170379', 'usda_168462', 'usda_170393', 'usda_170457',
-  'usda_168409', 'usda_170108', 'usda_173944', 'usda_171688', 'usda_168114',
-  'usda_171267', 'usda_171241', 'usda_172684', 'usda_171890', 'usda_173647',
+  'usda_169703', 'usda_168927', 'usda_169738', 'usda_170685', 'usda_170284',
+  'usda_169702', 'usda_173904', 'usda_171413', 'usda_172336', 'usda_171401',
+  'usda_169761', 'usda_174928', 'usda_172754', 'usda_170379', 'usda_168462',
+  'usda_170393', 'usda_168409', 'usda_170108', 'usda_168114', 'usda_171267',
+  'usda_171241', 'usda_172684', 'usda_171890', 'usda_173647',
 ]);
 
 const NON_LATIN_SCRIPT_RE = /[А-Яа-яЁёІіЇїЄєΑ-Ωα-ω\u0600-\u06FF\u4E00-\u9FFF]/;
@@ -317,18 +342,20 @@ const FOREIGN_WORD_RE =
 
 /** Derivative/flavored product markers demoted unless the user explicitly searched for them. */
 const FLAVORED_DERIVATIVE_RE =
-  /\b(o smaku|w sosie|oblane|w czekoladzie|w syropie|w zelu|piwo|zelki|ciastka|ciasteczka|lody|kisiel|budyn|galaretka|syrop|nektar|sok|smoothie|musli|pancakes|wafle|konfitura|dzem|herbata)\b/;
+  /\b(o smaku|w sosie|oblane|w czekoladzie|w syropie|w zelu|piwo|zelki|ciastka|ciasteczka|lody|kisiel|budyn|galaretka|syrop|nektar|sok|smoothie|musli|pancakes|wafle|konfitura|dzem|herbata|tarta)\b/;
 
 export function isCuratedStaple(e: SearchIndexEntry): boolean {
   return e.d === '__staple__' || CURATED_POLISH_USDA_IDS.has(e.id);
 }
 
-/** Returns true for non-Polish USDA entries, non-Latin scripts, or clearly foreign OFF titles. */
+/** Returns true for non-Polish USDA entries, non-Latin scripts, or clearly foreign non-590 OFF titles. */
 export function isForeignEntry(e: SearchIndexEntry, queryTokenSet?: ReadonlySet<string>): boolean {
   if (e.d === '__custom__' || e.d === '__staple__') return false;
   if (e.id.startsWith('usda_')) return !CURATED_POLISH_USDA_IDS.has(e.id);
   if (NON_LATIN_SCRIPT_RE.test(e.n)) return true;
   if (POLISH_DIACRITICS_RE.test(e.n)) return false;
+  // Polish EAN 590* products often include English marketing words ("No Sugar", "With Caramel") — keep them!
+  if (e.e?.startsWith('590')) return false;
   const m = e.n.match(FOREIGN_WORD_RE);
   if (m && !(queryTokenSet && queryTokenSet.has(foldPolish(m[0])))) {
     return true;
@@ -368,25 +395,29 @@ export function rankEntries(
     const displayHead = foldPolish(e.n.split('(')[0]);
     const headTokens = tokenize(displayHead);
     const nameFirst = headTokens[0] ?? toks[0];
-    if (nameFirst && tokens[0] && nameFirst.startsWith(tokens[0])) score += 3;
+    if (nameFirst && tokens[0] && tokenMatchScore(tokens[0], [nameFirst]) >= 6.5) score += 3;
 
-    // Strong boost when the primary display name IS the searched food (e.g. "Jeżyny (świeże)" for "jeżyny")
+    // Strong boost when the primary display name IS the searched food (including inflections!)
     if (displayHead === foldedQuery) {
       score += 12;
-    } else if (headTokens.length <= tokens.length + 1 && tokens.every((q) => headTokens.some((h) => h === q || h.startsWith(q)))) {
+    } else if (
+      headTokens.length <= tokens.length + 1 &&
+      tokens.every((q) => tokenMatchScore(q, headTokens) >= 6.5)
+    ) {
       score += 7;
     }
 
-    // Demote flavored/candy/beer/juice derivatives if the user didn't ask for them
+    // Demote flavored/candy/beer/juice/breadcrumbs derivatives if the user didn't ask for them
     const derivMatch = displayHead.match(FLAVORED_DERIVATIVE_RE);
-    if (derivMatch && !foldedQuery.includes(derivMatch[0])) {
+    if (derivMatch && !foldedQuery.includes(derivMatch[0]) && !(derivMatch[0] === 'ciasteczka' && foldedQuery.includes('ciastk'))) {
       score -= 5;
     }
 
     if (e.d === '__custom__') {
       score += 10;
     } else if (isCuratedStaple(e)) {
-      score += opts.preferCookable ? 11 : 7;
+      // When user explicitly asked for a store (e.g. "drożdżówka lidl"), let actual store items win!
+      score += opts.storeHint ? 2 : opts.preferCookable ? 11 : 7;
     } else if (foreign) {
       score -= 8;
     } else {
@@ -396,12 +427,12 @@ export function rankEntries(
     }
 
     if (opts.storeHint) {
-      if (e.s.includes(opts.storeHint)) score += 8;
-      else if (isCuratedStaple(e)) score += 1; // keep fresh staple visible when searching e.g. "jeżyny lidl"
+      if (e.s.includes(opts.storeHint)) score += 10;
+      else if (isCuratedStaple(e)) score += 0.5;
       else score -= 3;
     }
     const boost = opts.personalBoost?.get(e.id);
-    if (boost) score += Math.min(12, boost);
+    if (boost) score += Math.min(8, boost);
     score -= Math.min(4, headTokens.length / 3);
 
     const item = { entry: e, score, matchedTokens: matched };

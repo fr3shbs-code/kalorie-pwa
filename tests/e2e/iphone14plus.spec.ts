@@ -113,7 +113,7 @@ test.describe('iPhone 14 Plus (428x926) Chronological OLED PWA', () => {
     await page.getByTestId('quick-water-250').click();
     await page.getByTestId('quick-caffeine-80').click();
     await expect(page.getByTestId('timeline-entry')).toHaveCount(3);
-    await page.getByTestId('macro-summary-toggle').click(); // collapse
+    await page.getByRole('button', { name: 'Zamknij panel mikroskładników' }).click(); // close micro sheet
 
     // 3. Edit entry -> Duplicate & Delete with Undo
     await page.getByTestId('timeline-entry').first().click();
@@ -247,7 +247,7 @@ test.describe('iPhone 14 Plus (428x926) Chronological OLED PWA', () => {
     // Close search, edit daily calorie target in Settings, verify v6 badge, reload page, verify both persisted!
     await page.getByRole('button', { name: 'Wyczyść wyszukiwanie' }).click();
     await page.getByTestId('btn-settings').click();
-    await expect(page.getByTestId('app-version-badge')).toHaveText('v7');
+    await expect(page.getByTestId('app-version-badge')).toHaveText('v8');
     await page.getByTestId('target-kcal-input').fill('2150');
     await page.getByTestId('btn-save-targets').click();
     await page.getByTestId('settings-sheet').getByRole('button', { name: 'Zamknij' }).click();
@@ -280,10 +280,12 @@ test.describe('iPhone 14 Plus (428x926) Chronological OLED PWA', () => {
     expect(kcalBeforeExtra).toBeGreaterThan(300);
     expect(kcalBeforeExtra).toBeLessThan(380);
 
-    // Tap 1-tap "+ Masło 5g (cienko)" quick extra -> stacks butter +5g (+37 kcal)
+    // Tap 1-tap "+ Masło 5g" quick extra -> stacks butter +5g (+37 kcal)
     await page.getByTestId('quick-extra-pl_maslo_ekstra-5').click();
+    await expect
+      .poll(async () => parseInt(await page.getByTestId('meal-total-kcal').innerText(), 10))
+      .toBeGreaterThan(kcalBeforeExtra + 30);
     const kcalAfterExtra = parseInt(await page.getByTestId('meal-total-kcal').innerText(), 10);
-    expect(kcalAfterExtra).toBeGreaterThan(kcalBeforeExtra + 30);
 
     // Log meal onto chronological timeline
     await page.getByTestId('btn-confirm-meal-desc').click();

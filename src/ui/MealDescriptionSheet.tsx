@@ -28,14 +28,20 @@ interface ResolvedMealRow {
 }
 
 const QUICK_EXTRAS: { id: string; label: string; grams: number; chipLabel: string }[] = [
-  { id: 'pl_maslo_ekstra', label: '+ Masło 5g (cienko)', grams: 5, chipLabel: 'Cienko (5g)' },
-  { id: 'pl_maslo_ekstra', label: '+ Masło 10g (kawałek)', grams: 10, chipLabel: 'Kawałek (10g)' },
+  { id: 'pl_maslo_ekstra', label: '+ Masło 5g', grams: 5, chipLabel: 'Cienko (5g)' },
+  { id: 'pl_maslo_ekstra', label: '+ Masło 10g', grams: 10, chipLabel: 'Kawałek (10g)' },
   { id: 'pl_oliwa', label: '+ Oliwa 10g', grams: 10, chipLabel: '1 łyżka (10g)' },
   { id: 'pl_majonez', label: '+ Majonez 15g', grams: 15, chipLabel: '1 łyżka (15g)' },
-  { id: 'pl_ser_gouda', label: '+ Ser żółty (22g)', grams: 22, chipLabel: '1 plaster (22g)' },
-  { id: 'pl_pomidor', label: '+ Pomidor (30g)', grams: 30, chipLabel: '2 plastry (30g)' },
-  { id: 'pl_ogorek', label: '+ Ogórek (30g)', grams: 30, chipLabel: '4 plastry (30g)' },
-  { id: 'pl_jajko', label: '+ Jajko (56g)', grams: 56, chipLabel: '1 jajko (56g)' },
+  { id: 'pl_szynka_sopocka', label: '+ Szynka', grams: 20, chipLabel: '1 plaster (20g)' },
+  { id: 'pl_ser_gouda', label: '+ Ser żółty', grams: 22, chipLabel: '1 plaster (22g)' },
+  { id: 'pl_ketchup', label: '+ Ketchup', grams: 15, chipLabel: '1 łyżka (15g)' },
+  { id: 'pl_musztarda', label: '+ Musztarda', grams: 10, chipLabel: '1 łyżeczka (10g)' },
+  { id: 'pl_mleko_2', label: '+ Mleko 50ml', grams: 50, chipLabel: '50 ml' },
+  { id: 'pl_skyr_naturalny', label: '+ Skyr', grams: 150, chipLabel: '1 kubek (150g)' },
+  { id: 'pl_miod', label: '+ Miód', grams: 12, chipLabel: '1 łyżeczka (12g)' },
+  { id: 'pl_pomidor', label: '+ Pomidor', grams: 30, chipLabel: '2 plastry (30g)' },
+  { id: 'pl_ogorek', label: '+ Ogórek', grams: 30, chipLabel: '4 plastry (30g)' },
+  { id: 'pl_jajko', label: '+ Jajko', grams: 56, chipLabel: '1 jajko (56g)' },
 ];
 
 const EXAMPLE_PROMPTS = [
@@ -43,6 +49,11 @@ const EXAMPLE_PROMPTS = [
   'Jajecznica z 3 jajek na łyżeczce masła i 2 kromki chleba z pomidorem',
   'Owsianka z 60g płatków owsianych, 200ml mleka i bananem',
 ];
+
+function formatShortDatePl(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('pl-PL', { weekday: 'short', day: 'numeric', month: 'short' });
+}
 
 function parseDec(s: string, fallback: number): number {
   const cleaned = s.replace(/[\s\u00A0]+/g, '').replace(',', '.');
@@ -57,6 +68,8 @@ const nextUid = () => `mr_${Date.now()}_${++rowSeq}`;
 export const MealDescriptionSheet: React.FC<{
   catalog: CatalogRepository;
   initialText?: string;
+  activeDate: string;
+  today: string;
   onClose: () => void;
   onLogMeal: (payload: {
     name: string;
@@ -67,7 +80,7 @@ export const MealDescriptionSheet: React.FC<{
     ingredients: CompositeMealIngredient[];
     saveAsComposite: boolean;
   }) => Promise<void>;
-}> = ({ catalog, initialText = '', onClose, onLogMeal }) => {
+}> = ({ catalog, initialText = '', activeDate, today, onClose, onLogMeal }) => {
   const [description, setDescription] = useState(initialText);
   const [mealName, setMealName] = useState('');
   const [time, setTime] = useState(nowDateAndTime().time);
@@ -77,6 +90,7 @@ export const MealDescriptionSheet: React.FC<{
   const [hasAnalyzed, setHasAnalyzed] = useState(false);
   const [saveAsComposite, setSaveAsComposite] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [manualEdited, setManualEdited] = useState(false);
 
   // Swap product or add custom ingredient mini-search
   const [swapUid, setSwapUid] = useState<string | null>(null);
@@ -86,10 +100,22 @@ export const MealDescriptionSheet: React.FC<{
 
   const didAutoAnalyzeRef = useRef(false);
 
+  const attemptClose = () => {
+    if (rows.length > 0 && !window.confirm('Masz nieskończony opis posiłku. Zamknąć bez zapisywania?')) {
+      return;
+    }
+    onClose();
+  };
+
   const analyzeText = useCallback(
-    async (textToParse: string) => {
+    async (textToParse: string, askConfirmIfEdited = false) => {
       const trimmed = textToParse.trim();
       if (!trimmed) return;
+      if (askConfirmIfEdited && manualEdited && rows.length > 0) {
+        if (!window.confirm('Ponowne przeliczenie nadpisze Twoje ręczne poprawki składników. Kontynuować?')) {
+          return;
+        }
+      }
       setAnalyzing(true);
       setUnmatched([]);
       try {
@@ -124,11 +150,12 @@ export const MealDescriptionSheet: React.FC<{
         setRows(resolved);
         setUnmatched(misses);
         setHasAnalyzed(true);
+        setManualEdited(false);
       } finally {
         setAnalyzing(false);
       }
     },
-    [catalog],
+    [catalog, manualEdited, rows.length],
   );
 
   // Auto-analyze immediately if opened with a pre-filled description from the search bar
@@ -175,8 +202,8 @@ export const MealDescriptionSheet: React.FC<{
   const handleQuickExtra = async (extra: (typeof QUICK_EXTRAS)[number]) => {
     const found = await catalog.getProductById(extra.id, '__staple__');
     if (!found) return;
+    setManualEdited(true);
     setRows((prev) => {
-      // If same staple is already in the list (e.g. tapping +Masło 5g twice), stack grams cleanly
       const existingIdx = prev.findIndex((r) => r.product.product_id === found.product.product_id);
       if (existingIdx >= 0) {
         return prev.map((r, i) => {
@@ -204,11 +231,20 @@ export const MealDescriptionSheet: React.FC<{
   const handleSelectMiniHit = async (hit: { id: string; d: string }) => {
     const found = await catalog.getProductById(hit.id, hit.d);
     if (!found) return;
+    setManualEdited(true);
     if (swapUid) {
+      const defaultP = found.product.common_portions.find((p) => p.isDefault) ?? found.product.common_portions[0];
+      const nextG = defaultP?.grams ?? found.product.package_weight_g ?? 100;
       setRows((prev) =>
         prev.map((r) =>
           r.uid === swapUid
-            ? { ...r, product: found.product }
+            ? {
+                ...r,
+                product: found.product,
+                grams: nextG,
+                gramsStr: String(nextG),
+                portionLabel: defaultP?.label,
+              }
             : r,
         ),
       );
@@ -218,7 +254,8 @@ export const MealDescriptionSheet: React.FC<{
       return;
     }
     if (addingExtraSearch) {
-      const defaultG = found.product.common_portions[0]?.grams ?? 100;
+      const defaultP = found.product.common_portions.find((p) => p.isDefault) ?? found.product.common_portions[0];
+      const defaultG = defaultP?.grams ?? found.product.package_weight_g ?? 100;
       setRows((prev) => [
         ...prev,
         {
@@ -227,9 +264,10 @@ export const MealDescriptionSheet: React.FC<{
           product: found.product,
           grams: defaultG,
           gramsStr: String(defaultG),
-          portionLabel: found.product.common_portions[0]?.label,
+          portionLabel: defaultP?.label,
         },
       ]);
+      setUnmatched((prev) => prev.filter((u) => u.toLowerCase() !== miniQuery.trim().toLowerCase()));
       if (!mealName.trim()) setMealName('Mój posiłek');
       setHasAnalyzed(true);
       setAddingExtraSearch(false);
@@ -239,6 +277,7 @@ export const MealDescriptionSheet: React.FC<{
   };
 
   const updateRowGrams = (uid: string, rawStr: string, label?: string) => {
+    setManualEdited(true);
     setRows((prev) =>
       prev.map((r) => {
         if (r.uid !== uid) return r;
@@ -300,7 +339,7 @@ export const MealDescriptionSheet: React.FC<{
   };
 
   return (
-    <div className="sheet-backdrop" onClick={onClose} data-testid="meal-description-sheet">
+    <div className="sheet-backdrop" onClick={attemptClose} data-testid="meal-description-sheet">
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-header">
           <div>
@@ -309,12 +348,18 @@ export const MealDescriptionSheet: React.FC<{
               Wpisz naturalnie — rozbijemy na składniki z bazy i policzymy makro
             </div>
           </div>
-          <button type="button" className="icon-btn icon-btn-sheet" aria-label="Zamknij" onClick={onClose}>
+          <button type="button" className="icon-btn icon-btn-sheet" aria-label="Zamknij" onClick={attemptClose}>
             <CloseIcon />
           </button>
         </div>
 
         <div className="sheet-body">
+          {activeDate !== today && (
+            <div className="date-warning-banner" data-testid="meal-non-today-banner">
+              <span>Dodajesz posiłek do dnia: {formatShortDatePl(activeDate)}</span>
+            </div>
+          )}
+
           {/* Natural Polish Description Input */}
           <div className="field">
             <label htmlFor="meal-desc-input">Co dokładnie zjadłeś?</label>
@@ -332,7 +377,7 @@ export const MealDescriptionSheet: React.FC<{
               className={`btn ${hasAnalyzed ? 'btn-secondary' : 'btn-primary'} btn-sm`}
               style={{ width: '100%' }}
               disabled={analyzing || description.trim().length < 2}
-              onClick={() => void analyzeText(description)}
+              onClick={() => void analyzeText(description, true)}
               data-testid="btn-analyze-meal"
             >
               {analyzing ? 'Analizuję składniki...' : hasAnalyzed ? 'Przelicz opis ponownie' : 'Rozbij posiłek na składniki'}
@@ -386,8 +431,25 @@ export const MealDescriptionSheet: React.FC<{
           )}
 
           {unmatched.length > 0 && (
-            <div className="alert-box">
-              Nie dopasowano automatycznie: <strong>{unmatched.join(', ')}</strong> — możesz dodać je ręcznie przyciskiem poniżej.
+            <div className="alert-box" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <span>Nie dopasowano automatycznie — kliknij, aby wyszukać w bazie:</span>
+              <div className="pill-wrap">
+                {unmatched.map((u) => (
+                  <button
+                    key={u}
+                    type="button"
+                    className="chip-btn chip-xs"
+                    style={{ background: 'rgba(255,255,255,0.12)', color: 'var(--text)' }}
+                    onClick={() => {
+                      setSwapUid(null);
+                      setAddingExtraSearch(true);
+                      setMiniQuery(u);
+                    }}
+                  >
+                    + Szukaj „{u}”
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 
@@ -412,6 +474,7 @@ export const MealDescriptionSheet: React.FC<{
                           <span style={{ color: 'var(--protein)' }}>B {Math.round(totals.protein_g * 10) / 10}g</span>
                           <span style={{ color: 'var(--carbs)' }}>W {Math.round(totals.carbs_g * 10) / 10}g</span>
                           <span style={{ color: 'var(--fat)' }}>T {Math.round(totals.fat_g * 10) / 10}g</span>
+                          {row.portionLabel && <span className="badge">{row.portionLabel}</span>}
                           {row.product.store_tags.map((s) => (
                             <span key={s} className="badge store">{s}</span>
                           ))}
@@ -426,7 +489,7 @@ export const MealDescriptionSheet: React.FC<{
                         <button
                           type="button"
                           className="btn btn-secondary btn-sm"
-                          style={{ minHeight: 32, padding: '0 9px', fontSize: 12 }}
+                          style={{ minHeight: 36, padding: '0 10px', fontSize: 12 }}
                           onClick={() => {
                             setAddingExtraSearch(false);
                             setSwapUid(isSwapping ? null : row.uid);
@@ -438,19 +501,22 @@ export const MealDescriptionSheet: React.FC<{
                         <button
                           type="button"
                           className="btn btn-danger btn-sm"
-                          style={{ minHeight: 32, padding: '0 10px' }}
+                          style={{ minHeight: 36, padding: '0 11px' }}
                           aria-label="Usuń składnik"
-                          onClick={() => setRows((prev) => prev.filter((x) => x.uid !== row.uid))}
+                          onClick={() => {
+                            setManualEdited(true);
+                            setRows((prev) => prev.filter((x) => x.uid !== row.uid));
+                          }}
                         >
                           ×
                         </button>
                       </div>
                     </div>
 
-                    {/* Quick portion chips + exact gram input */}
+                    {/* Quick portion chips (all portions!) + exact gram input */}
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
                       <div className="pill-wrap" style={{ flex: 1 }}>
-                        {row.product.common_portions.slice(0, 3).map((pt) => (
+                        {row.product.common_portions.map((pt) => (
                           <button
                             key={`${pt.label}-${pt.grams}`}
                             type="button"

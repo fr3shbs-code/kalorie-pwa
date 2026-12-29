@@ -55,8 +55,12 @@ export const App: React.FC = () => {
   const services = useMemo(() => getAppServices(), []);
   const { catalog, diary, auth, sync } = services;
 
-  const today = nowDateAndTime().date;
-  const [activeDate, setActiveDate] = useState(today);
+  // Stable clock reference (updates every 60s + on visibility/focus — NEVER Date.now() inline!)
+  const [clockMs, setClockMs] = useState(() => Date.now());
+  const today = useMemo(() => nowDateAndTime(new Date(clockMs)).date, [clockMs]);
+  const prevTodayRef = useRef(today);
+
+  const [activeDate, setActiveDate] = useState(() => nowDateAndTime().date);
   const [allEntries, setAllEntries] = useState<ChronologicalLogEntry[]>([]);
   const [profile, setProfile] = useState<UserProfile>(DEFAULT_USER_PROFILE);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
@@ -65,6 +69,9 @@ export const App: React.FC = () => {
   const [culinaryRef, setCulinaryRef] = useState<CulinaryReference | null>(null);
   const [authState, setAuthState] = useState<AuthState>(() => auth.getAuthState());
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(() => sync.getSyncStatus());
+
+  // Non-destructive SW update banner
+  const [swUpdateReg, setSwUpdateReg] = useState<ServiceWorkerRegistration | null>(null);
 
   // Search & Natural Language bar state
   const [query, setQuery] = useState('');
@@ -75,15 +82,13 @@ export const App: React.FC = () => {
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const searchReqRef = useRef(0);
 
-  // Stable clock reference (updates every 60s, NEVER Date.now() inline in render!)
-  const [clockMs, setClockMs] = useState(() => Date.now());
-
   // Active modals / sheets
   const [selectedProduct, setSelectedProduct] = useState<{
     product: CatalogProduct;
     hasOverride: boolean;
     nlHint?: ParsedNLEntry | null;
     source: 'search' | 'barcode' | 'nl' | 'habit' | 'cooccurrence' | 'fridge';
+    fridgeItemId?: string;
   } | null>(null);
   const [editingEntry, setEditingEntry] = useState<ChronologicalLogEntry | null>(null);
   const [showBarcode, setShowBarcode] = useState(false);
@@ -96,9 +101,26 @@ export const App: React.FC = () => {
 
   // Last logged product ID for instant 15-min co-occurrence suggestion chip
   const [justLoggedProductId, setJustLoggedProductId] = useState<string | null>(null);
+  const oneTapInFlightRef = useRef(false);
 
-  // Undo toast for swipe-delete
-  const [undoToast, setUndoToast] = useState<{ entry: ChronologicalLogEntry; timer: ReturnType<typeof setTimeout> } | null>(null);
+  // Undo toast queue for swipe-delete (with proper timer ref cleanup)
+  const [undoToasts, setUndoToasts] = useState<ChronologicalLogEntry[]>([]);
+  const undoTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+
+  // Auto-advance activeDate across midnight if user was viewing previous "today"
+  useEffect(() => {
+    if (today !== prevTodayRef.current) {
+      const oldToday = prevTodayRef.current;
+      prevTodayRef.current = today;
+      setActiveDate((cur) => (cur === oldToday ? today : cur));
+    }
+  }, [today]);
+
+  // Clear co-occurrence anchor when switching to another day
+  const switchActiveDate = useCallback((nextDate: string | ((cur: string) => string)) => {
+    setActiveDate(nextDate);
+    setJustLoggedProductId(null);
+  }, []);
 
   const reloadLocal = useCallback(async () => {
     const [entries, prof, sett, meals, inbox] = await Promise.all([
@@ -108,12 +130,22 @@ export const App: React.FC = () => {
       diary.getCompositeMeals(),
       diary.getActiveInboxPurchases(),
     ]);
+    const nowMs = Date.now();
     setAllEntries(entries);
     setProfile(prof);
     setSettings(sett);
     setCompositeMeals(meals);
     setInboxItems(inbox);
-    setClockMs(Date.now());
+    setClockMs(nowMs);
+    // Restore newest product logged in the last 15 minutes so co-occurrence survives app reopen
+    setJustLoggedProductId((cur) => {
+      if (cur) return cur;
+      const cutoff = nowMs - 15 * 60_000;
+      const newest = entries
+        .filter((e) => e.createdAtMs >= cutoff && e.product_id !== 'sys_water' && e.product_id !== 'sys_caffeine')
+        .sort((a, b) => b.createdAtMs - a.createdAtMs)[0];
+      return newest?.product_id ?? null;
+    });
     if (sett.googleClientId && !auth.getAuthState().clientId) {
       auth.configure(sett.googleClientId);
     }
@@ -132,7 +164,6 @@ export const App: React.FC = () => {
             return undefined;
           });
         };
-        // GIS script loads async; try shortly after mount
         setTimeout(runSilent, 900);
       }
     });
@@ -141,8 +172,17 @@ export const App: React.FC = () => {
 
     const unsubAuth = auth.subscribe(setAuthState);
     const unsubSync = sync.subscribe(setSyncStatus);
-    const clockTimer = setInterval(() => setClockMs(Date.now()), 60_000);
+    const clockTimer = setInterval(() => {
+      setClockMs(Date.now());
+      auth.checkExpiry();
+    }, 60_000);
 
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        setClockMs(Date.now());
+        auth.checkExpiry();
+      }
+    };
     const onOnline = () => {
       void sync.refreshPendingCount();
       if (auth.getValidAccessToken()) void sync.syncNow().then(() => reloadLocal());
@@ -150,14 +190,43 @@ export const App: React.FC = () => {
     const onOffline = () => {
       void sync.refreshPendingCount();
     };
+    const onSwUpdate = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ registration?: ServiceWorkerRegistration }>).detail;
+      if (detail?.registration) setSwUpdateReg(detail.registration);
+    };
+
+    // visualViewport sync so bottom bar & search overlay sit above iOS keyboard
+    const vv = window.visualViewport;
+    const syncViewport = () => {
+      if (!vv) return;
+      const offset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      document.documentElement.style.setProperty('--vv-offset', `${Math.round(offset)}px`);
+      document.documentElement.style.setProperty('--vv-height', `${Math.round(vv.height)}px`);
+    };
+    syncViewport();
+    vv?.addEventListener('resize', syncViewport);
+    vv?.addEventListener('scroll', syncViewport);
+
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', onVisibility);
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
+    window.addEventListener('kalorie-sw-update', onSwUpdate);
+    const timersMap = undoTimersRef.current;
+
     return () => {
       clearInterval(clockTimer);
+      for (const t of timersMap.values()) clearTimeout(t);
+      timersMap.clear();
       unsubAuth();
       unsubSync();
+      vv?.removeEventListener('resize', syncViewport);
+      vv?.removeEventListener('scroll', syncViewport);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', onVisibility);
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
+      window.removeEventListener('kalorie-sw-update', onSwUpdate);
     };
   }, [reloadLocal, catalog, auth, sync]);
 
@@ -237,11 +306,12 @@ export const App: React.FC = () => {
     detailShardHint: string | undefined,
     source: 'search' | 'barcode' | 'nl' | 'habit' | 'cooccurrence' | 'fridge',
     nlHint?: ParsedNLEntry | null,
+    fridgeItemId?: string,
   ) => {
     const found = await catalog.getProductById(productId, detailShardHint);
     if (!found) return;
     setSearchFocused(false);
-    setSelectedProduct({ product: found.product, hasOverride: found.hasOverride, nlHint, source });
+    setSelectedProduct({ product: found.product, hasOverride: found.hasOverride, nlHint, source, fridgeItemId });
   };
 
   const handleConfirmLog = async (payload: {
@@ -255,6 +325,7 @@ export const App: React.FC = () => {
     totals: ChronologicalLogEntry['totals'];
     source: 'search' | 'barcode' | 'nl' | 'habit' | 'cooccurrence' | 'fridge' | 'quick';
   }) => {
+    const fridgeId = selectedProduct?.fridgeItemId;
     const entry = await diary.addEntry({
       date: activeDate,
       time: payload.time,
@@ -272,70 +343,134 @@ export const App: React.FC = () => {
       micros_source: payload.product.micros_source,
       source: payload.source,
     });
+    if (fridgeId && payload.source === 'fridge') {
+      await diary.dismissInboxPurchase(fridgeId).catch(() => {});
+    }
     setSelectedProduct(null);
     setQuery('');
-    setJustLoggedProductId(entry.product_id);
+    if (entry.product_id !== 'sys_water' && entry.product_id !== 'sys_caffeine') {
+      setJustLoggedProductId(entry.product_id);
+    }
     await sync.enqueueMutation('monthly_log', activeDate.slice(0, 7));
     await sync.enqueueMutation('habits');
     await reloadLocal();
   };
 
-  // 1-tap instant log for Habit / Co-occurrence suggestions
+  // 1-tap instant log for Habit / Co-occurrence suggestions (handles water, caffeine, composite meals, customFatG & lock)
   const handleOneTapSuggestion = async (
     productId: string,
     grams: number,
-    cooking: ChronologicalLogEntry['cooking'] extends infer C ? C : never,
+    cooking: ChronologicalLogEntry['cooking'] | undefined,
     source: 'habit' | 'cooccurrence' | 'fridge',
+    portionLabel?: string,
   ) => {
-    const found = await catalog.getProductById(productId);
-    if (!found || !culinaryRef) return;
-    const calc = calculateCookedNutrition(culinaryRef, {
-      product: found.product,
-      enteredWeightG: grams,
-      weightMode: cooking?.weightMode ?? 'raw',
-      method: cooking?.method ?? 'none',
-      fatType: cooking?.fatType ?? 'none',
-      doneness: cooking?.doneness,
-      breaded: cooking?.breaded ?? false,
-      boneIn: cooking?.boneIn,
-    });
-    navigator.vibrate?.(10);
-    await handleConfirmLog({
-      product: found.product,
-      time: nowDateAndTime().time,
-      enteredWeightG: grams,
-      eatenWeightG: calc.cookedWeightG > 0 ? calc.cookedWeightG : grams,
-      cooking:
-        cooking && cooking.method !== 'none'
-          ? {
-              ...cooking,
-              rawWeightG: calc.rawWeightG,
-              cookedWeightG: calc.cookedWeightG,
-              absorbedFatG: calc.absorbedFatG,
-              breadingG: calc.breadingCookedG,
-            }
-          : undefined,
-      totals: toNutrientTotals(calc),
-      source,
-    });
+    if (oneTapInFlightRef.current) return;
+    oneTapInFlightRef.current = true;
+    try {
+      if (productId === 'sys_water') {
+        navigator.vibrate?.(10);
+        await handleQuickWater(Math.round(grams) || 250);
+        return;
+      }
+      if (productId === 'sys_caffeine') {
+        navigator.vibrate?.(10);
+        await handleQuickCaffeine(80, 'Espresso');
+        return;
+      }
+      if (productId.startsWith('meal_')) {
+        const meal = compositeMeals.find((m) => m.meal_id === productId);
+        if (meal) {
+          navigator.vibrate?.(10);
+          await diary.addEntry({
+            date: activeDate,
+            time: nowDateAndTime().time,
+            product_id: meal.meal_id,
+            ean: null,
+            name: meal.name,
+            brand: 'Posiłek złożony',
+            store: null,
+            entered_weight_g: meal.total_weight_g,
+            eaten_weight_g: meal.total_weight_g,
+            totals: meal.totals,
+            micros_source: 'mixed',
+            composite_meal_id: meal.meal_id,
+            source: 'composite',
+          });
+          setJustLoggedProductId(meal.meal_id);
+          await sync.enqueueMutation('monthly_log', activeDate.slice(0, 7));
+          await sync.enqueueMutation('habits');
+          await reloadLocal();
+          return;
+        }
+      }
+      const found = await catalog.getProductById(productId);
+      if (!found || !culinaryRef) return;
+      const calc = calculateCookedNutrition(culinaryRef, {
+        product: found.product,
+        enteredWeightG: grams,
+        weightMode: cooking?.weightMode ?? 'raw',
+        method: cooking?.method ?? 'none',
+        fatType: cooking?.fatType ?? 'none',
+        doneness: cooking?.doneness,
+        breaded: cooking?.breaded ?? false,
+        boneIn: cooking?.boneIn,
+        customFatG: cooking?.customFatG,
+      });
+      navigator.vibrate?.(10);
+      await handleConfirmLog({
+        product: found.product,
+        time: nowDateAndTime().time,
+        enteredWeightG: grams,
+        eatenWeightG: calc.cookedWeightG > 0 ? calc.cookedWeightG : grams,
+        portionLabel,
+        cooking:
+          cooking && cooking.method !== 'none'
+            ? {
+                ...cooking,
+                rawWeightG: calc.rawWeightG,
+                cookedWeightG: calc.cookedWeightG,
+                absorbedFatG: calc.absorbedFatG,
+                breadingG: calc.breadingCookedG,
+              }
+            : undefined,
+        totals: toNutrientTotals(calc),
+        source,
+      });
+    } finally {
+      oneTapInFlightRef.current = false;
+    }
+  };
+
+  const handleDismissFridgeItem = async (purchaseItemId: string) => {
+    await diary.dismissInboxPurchase(purchaseItemId);
+    await reloadLocal();
   };
 
   const handleDeleteEntry = async (entry: ChronologicalLogEntry) => {
     await diary.softDeleteEntry(entry.entry_id);
     await sync.enqueueMutation('monthly_log', entry.date.slice(0, 7));
+    await sync.enqueueMutation('habits');
     await reloadLocal();
-    if (undoToast) clearTimeout(undoToast.timer);
-    const timer = setTimeout(() => setUndoToast(null), 5000);
-    setUndoToast({ entry, timer });
+    const existingTimer = undoTimersRef.current.get(entry.entry_id);
+    if (existingTimer) clearTimeout(existingTimer);
+    setUndoToasts((prev) => [...prev.filter((x) => x.entry_id !== entry.entry_id), entry].slice(-3));
+    const timer = setTimeout(() => {
+      undoTimersRef.current.delete(entry.entry_id);
+      setUndoToasts((prev) => prev.filter((x) => x.entry_id !== entry.entry_id));
+    }, 6000);
+    undoTimersRef.current.set(entry.entry_id, timer);
   };
 
-  const handleUndoDelete = async () => {
-    if (!undoToast) return;
-    clearTimeout(undoToast.timer);
-    const e = undoToast.entry;
-    setUndoToast(null);
-    await diary.restoreEntry(e.entry_id);
-    await sync.enqueueMutation('monthly_log', e.date.slice(0, 7));
+  const handleUndoDelete = async (entry: ChronologicalLogEntry) => {
+    const timer = undoTimersRef.current.get(entry.entry_id);
+    if (timer) {
+      clearTimeout(timer);
+      undoTimersRef.current.delete(entry.entry_id);
+    }
+    setUndoToasts((prev) => prev.filter((x) => x.entry_id !== entry.entry_id));
+    await diary.restoreEntry(entry.entry_id);
+    await sync.enqueueMutation('monthly_log', entry.date.slice(0, 7));
+    await sync.enqueueMutation('habits');
     await reloadLocal();
   };
 
@@ -358,12 +493,14 @@ export const App: React.FC = () => {
       source: 'duplicate',
     });
     await sync.enqueueMutation('monthly_log', activeDate.slice(0, 7));
+    await sync.enqueueMutation('habits');
     await reloadLocal();
   };
 
   const handleUpdateEntry = async (
     entryId: string,
     patch: {
+      date: string;
       time: string;
       weightG: number;
       kcal: number;
@@ -371,21 +508,38 @@ export const App: React.FC = () => {
       carbs_g: number;
       fat_g: number;
       scaleFactor: number;
+      weightChanged: boolean;
       note?: string;
     },
   ) => {
     const cur = allEntries.find((e) => e.entry_id === entryId);
     if (!cur) return;
-    const f = patch.scaleFactor;
+    const f = patch.weightChanged ? patch.scaleFactor : 1;
     const scaledMicros: Record<string, number> = {};
     for (const [k, v] of Object.entries(cur.totals.micros ?? {})) {
       if (typeof v === 'number') scaledMicros[k] = Math.round(v * f * 1000) / 1000;
     }
+    const nextCooking =
+      cur.cooking && patch.weightChanged
+        ? {
+            ...cur.cooking,
+            rawWeightG: Math.round(cur.cooking.rawWeightG * f * 10) / 10,
+            cookedWeightG: Math.round(cur.cooking.cookedWeightG * f * 10) / 10,
+            absorbedFatG:
+              cur.cooking.customFatG !== undefined
+                ? cur.cooking.absorbedFatG
+                : Math.round(cur.cooking.absorbedFatG * f * 10) / 10,
+            breadingG: Math.round(cur.cooking.breadingG * f * 10) / 10,
+          }
+        : cur.cooking;
+
     await diary.updateEntry(entryId, {
+      date: patch.date,
       time: patch.time,
       note: patch.note,
-      entered_weight_g: Math.round(cur.entered_weight_g * f * 10) / 10,
-      eaten_weight_g: Math.round(patch.weightG * 10) / 10,
+      entered_weight_g: patch.weightChanged ? Math.round(cur.entered_weight_g * f * 10) / 10 : cur.entered_weight_g,
+      eaten_weight_g: patch.weightChanged ? Math.round(patch.weightG * 10) / 10 : cur.eaten_weight_g,
+      cooking: nextCooking,
       totals: {
         kcal: Math.round(patch.kcal * 10) / 10,
         protein_g: Math.round(patch.protein_g * 10) / 10,
@@ -398,19 +552,25 @@ export const App: React.FC = () => {
         micros: scaledMicros,
       },
     });
-    await sync.enqueueMutation('monthly_log', cur.date.slice(0, 7));
+    const oldMonth = cur.date.slice(0, 7);
+    const newMonth = patch.date.slice(0, 7);
+    await sync.enqueueMutation('monthly_log', oldMonth);
+    if (newMonth !== oldMonth) await sync.enqueueMutation('monthly_log', newMonth);
+    await sync.enqueueMutation('habits');
     await reloadLocal();
   };
 
   const handleQuickWater = async (ml: number) => {
     await diary.logQuickWater(ml, activeDate);
     await sync.enqueueMutation('monthly_log', activeDate.slice(0, 7));
+    await sync.enqueueMutation('habits');
     await reloadLocal();
   };
 
   const handleQuickCaffeine = async (mg: number, label: string) => {
     await diary.logQuickCaffeine(mg, label, 60, activeDate);
     await sync.enqueueMutation('monthly_log', activeDate.slice(0, 7));
+    await sync.enqueueMutation('habits');
     await reloadLocal();
   };
 
@@ -474,15 +634,43 @@ export const App: React.FC = () => {
 
   return (
     <div className="app-shell">
+      {/* Non-destructive SW update toast */}
+      {swUpdateReg && (
+        <div className="sw-update-toast" role="status" data-testid="sw-update-toast">
+          <span>Dostępna nowa wersja aplikacji</span>
+          <button
+            type="button"
+            className="toast-undo"
+            onClick={() => {
+              (window as { __kalorieUserSwReload?: boolean }).__kalorieUserSwReload = true;
+              swUpdateReg.waiting?.postMessage({ type: 'SKIP_WAITING' });
+              setSwUpdateReg(null);
+            }}
+          >
+            Odśwież
+          </button>
+          <button
+            type="button"
+            aria-label="Zamknij powiadomienie"
+            style={{ color: 'var(--text-muted)', fontSize: 16, padding: '0 4px' }}
+            onClick={() => setSwUpdateReg(null)}
+          >
+            ×
+          </button>
+        </div>
+      )}
+
       <MacroHeader
         date={activeDate}
+        today={today}
         isToday={activeDate === today}
         entries={dayEntries}
         profile={profile}
         authState={authState}
         syncStatus={syncStatus}
-        onShiftDate={(d) => setActiveDate((cur) => shiftIsoDate(cur, d))}
-        onJumpToday={() => setActiveDate(today)}
+        onShiftDate={(d) => switchActiveDate((cur) => shiftIsoDate(cur, d))}
+        onSelectDate={(iso) => switchActiveDate(iso)}
+        onJumpToday={() => switchActiveDate(today)}
         onQuickWater={(ml) => void handleQuickWater(ml)}
         onQuickCaffeine={(mg, label) => void handleQuickCaffeine(mg, label)}
         onSyncPillClick={handleSyncPillClick}
@@ -534,35 +722,45 @@ export const App: React.FC = () => {
                       s.preferredGrams,
                       s.preferredCooking as ChronologicalLogEntry['cooking'],
                       'habit',
+                      s.preferredPortionLabel,
                     )
                   }
                 >
                   <span className="suggestion-title">{s.name}</span>
                   <span className="suggestion-sub">
-                    {Math.round(s.preferredGrams)}g · zwykle ok. {s.typicalTime}
+                    {s.preferredPortionLabel ?? `${Math.round(s.preferredGrams)}g`} · zwykle ok. {s.typicalTime}
                   </span>
                 </button>
               ))}
               {inboxItems.slice(0, 5).map((item) => (
-                <button
-                  key={item.purchase_item_id}
-                  type="button"
-                  className="suggestion-chip fridge"
-                  onClick={() => {
-                    if (item.product_id) {
-                      void openProductSheet(item.product_id, undefined, 'fridge');
-                    } else {
-                      setQuery(`${item.name} ${item.store}`);
-                      setSearchFocused(true);
-                    }
-                  }}
-                >
-                  <span className="suggestion-title">W lodówce: {item.name}</span>
-                  <span className="suggestion-sub">
-                    {item.store}
-                    {item.price_pln ? ` · ${item.price_pln.toFixed(2)} zł` : ''}
-                  </span>
-                </button>
+                <div key={item.purchase_item_id} className="fridge-chip-wrap">
+                  <button
+                    type="button"
+                    className="suggestion-chip fridge"
+                    onClick={() => {
+                      if (item.product_id) {
+                        void openProductSheet(item.product_id, undefined, 'fridge', null, item.purchase_item_id);
+                      } else {
+                        setQuery(`${item.name} ${item.store}`);
+                        setSearchFocused(true);
+                      }
+                    }}
+                  >
+                    <span className="suggestion-title">W lodówce: {item.name}</span>
+                    <span className="suggestion-sub">
+                      {item.store}
+                      {item.price_pln ? ` · ${item.price_pln.toFixed(2)} zł` : ''}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="fridge-dismiss-btn"
+                    aria-label={`Usuń ${item.name} z lodówki`}
+                    onClick={() => void handleDismissFridgeItem(item.purchase_item_id)}
+                  >
+                    ×
+                  </button>
+                </div>
               ))}
             </div>
           </section>
@@ -706,11 +904,26 @@ export const App: React.FC = () => {
 
       {/* Thumb-Zone Bottom Bar (iPhone 14 Plus 1-handed reach) */}
       <nav className="bottom-bar" aria-label="Szybkie dodawanie" data-testid="bottom-bar">
-        <div className="search-input-wrap">
+        <form
+          className="search-input-wrap"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const q = query.trim();
+            if (!q) return;
+            if (isMultiIngredientDescription(q)) {
+              setSearchFocused(false);
+              setMealDescModal({ initialText: q });
+            } else if (searchHits.length > 0) {
+              const top = searchHits[0].entry;
+              void openProductSheet(top.id, top.d, parsedNl ? 'nl' : 'search', parsedNl);
+            }
+          }}
+        >
           <input
             ref={searchInputRef}
             className="search-input"
             type="search"
+            enterKeyHint="search"
             placeholder="Szukaj lub wpisz np. rostbef 250g na maśle..."
             value={query}
             onFocus={() => setSearchFocused(true)}
@@ -731,7 +944,7 @@ export const App: React.FC = () => {
               <CloseIcon size={16} />
             </button>
           )}
-        </div>
+        </form>
 
         <button
           type="button"
@@ -766,7 +979,7 @@ export const App: React.FC = () => {
           <div className="sheet" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-header">
               <h2 className="sheet-title">Szybkie akcje</h2>
-              <button type="button" className="icon-btn icon-btn-sm" aria-label="Zamknij" onClick={() => setShowAddMenu(false)}>
+              <button type="button" className="icon-btn icon-btn-sheet" aria-label="Zamknij" onClick={() => setShowAddMenu(false)}>
                 <CloseIcon />
               </button>
             </div>
@@ -840,9 +1053,10 @@ export const App: React.FC = () => {
           nlHint={selectedProduct.nlHint}
           learnedPref={consumptionProfile.preferences.get(selectedProduct.product.product_id)}
           activeDate={activeDate}
+          today={today}
           logSource={selectedProduct.source}
           onClose={() => setSelectedProduct(null)}
-          onConfirmLog={(p) => void handleConfirmLog(p)}
+          onConfirmLog={(p) => handleConfirmLog(p)}
           onSaveOverride={handleSaveOverride}
           onRevertOverride={handleRevertOverride}
         />
@@ -864,13 +1078,18 @@ export const App: React.FC = () => {
         <BarcodeModal
           catalog={catalog}
           onClose={() => setShowBarcode(false)}
-          onFoundProduct={(prod) => {
+          onFoundProduct={(prod, hasOv) => {
             setShowBarcode(false);
-            setSelectedProduct({ product: prod, hasOverride: false, source: 'barcode' });
+            setSelectedProduct({ product: prod, hasOverride: hasOv, source: 'barcode' });
           }}
           onCreateCustomWithEan={(ean) => {
             setShowBarcode(false);
             setCustomModal({ ean });
+          }}
+          onSearchByName={() => {
+            setShowBarcode(false);
+            setSearchFocused(true);
+            setTimeout(() => searchInputRef.current?.focus(), 60);
           }}
         />
       )}
@@ -878,9 +1097,14 @@ export const App: React.FC = () => {
       {/* Custom Dish / Product Creator */}
       {customModal !== null && (
         <CustomProductSheet
+          catalog={catalog}
           initialEan={customModal.ean}
           initialName={customModal.name}
           onClose={() => setCustomModal(null)}
+          onCustomProductsChanged={async () => {
+            await sync.enqueueMutation('custom_products');
+            await reloadLocal();
+          }}
           onSave={async ({ product, saveToCatalog, directLogGrams, directTotals, note }) => {
             if (saveToCatalog) {
               await catalog.saveCustomProduct(product);
@@ -909,6 +1133,8 @@ export const App: React.FC = () => {
         <MealDescriptionSheet
           catalog={catalog}
           initialText={mealDescModal.initialText}
+          activeDate={activeDate}
+          today={today}
           onClose={() => setMealDescModal(null)}
           onLogMeal={async ({ name, description, time, totalWeightG, totals, ingredients, saveAsComposite }) => {
             let compositeId: string | undefined;
@@ -922,11 +1148,15 @@ export const App: React.FC = () => {
               compositeId = savedMeal.meal_id;
               await sync.enqueueMutation('composite_meals');
             }
-            const firstPid = ingredients[0]?.product_id ?? 'meal_described';
+            // Only use ingredient's product_id when there is exactly 1 ingredient —
+            // multi-ingredient meals must never corrupt ingredient[0]'s habit preference!
+            const entryPid =
+              compositeId ??
+              (ingredients.length === 1 ? ingredients[0].product_id : `meal_desc_${Date.now()}`);
             await diary.addEntry({
               date: activeDate,
               time,
-              product_id: compositeId ?? firstPid,
+              product_id: entryPid,
               ean: null,
               name,
               brand: `${ingredients.length} składników`,
@@ -940,7 +1170,9 @@ export const App: React.FC = () => {
               source: 'nl',
             });
             setQuery('');
-            setJustLoggedProductId(compositeId ?? firstPid);
+            if (ingredients.length === 1 || compositeId) {
+              setJustLoggedProductId(entryPid);
+            }
             await sync.enqueueMutation('monthly_log', activeDate.slice(0, 7));
             await sync.enqueueMutation('habits');
             await reloadLocal();
@@ -957,6 +1189,7 @@ export const App: React.FC = () => {
           onSaveMeal={async (m) => {
             await diary.saveCompositeMeal(m);
             await sync.enqueueMutation('composite_meals');
+            await sync.enqueueMutation('habits');
             await reloadLocal();
           }}
           onLogMeal={async (m) => {
@@ -975,12 +1208,15 @@ export const App: React.FC = () => {
               composite_meal_id: m.meal_id,
               source: 'composite',
             });
+            setJustLoggedProductId(m.meal_id);
             await sync.enqueueMutation('monthly_log', activeDate.slice(0, 7));
+            await sync.enqueueMutation('habits');
             await reloadLocal();
           }}
           onDeleteMeal={async (id) => {
             await diary.deleteCompositeMeal(id);
             await sync.enqueueMutation('composite_meals');
+            await sync.enqueueMutation('habits');
             await reloadLocal();
           }}
         />
@@ -1002,6 +1238,7 @@ export const App: React.FC = () => {
             const clean = cid.trim();
             auth.configure(clean);
             await diary.saveSettings({ googleClientId: clean });
+            await sync.enqueueMutation('settings');
             await reloadLocal();
           }}
           onGoogleSignIn={handleGoogleSignIn}
@@ -1012,6 +1249,11 @@ export const App: React.FC = () => {
           }}
           onCreateBackup={() => sync.createBackup()}
           onExportJson={handleExportJson}
+          onImportBackupJson={async (txt, mode) => {
+            const res = await sync.importFullBackupJson(txt, mode);
+            await reloadLocal();
+            return res;
+          }}
           onImportInboxJson={async (txt) => {
             const res = await sync.importInboxJson(txt);
             await reloadLocal();
@@ -1025,13 +1267,17 @@ export const App: React.FC = () => {
         />
       )}
 
-      {/* Undo Toast for Swipe Delete */}
-      {undoToast && (
-        <div className="toast" role="status" data-testid="undo-toast">
-          <span style={{ fontSize: 13 }}>Usunięto „{undoToast.entry.name}”</span>
-          <button type="button" className="toast-undo" onClick={() => void handleUndoDelete()} data-testid="btn-undo-delete">
-            Cofnij
-          </button>
+      {/* Undo Toast Stack for Swipe Delete */}
+      {undoToasts.length > 0 && (
+        <div className="toast-stack" role="status" data-testid="undo-toast">
+          {undoToasts.map((entry) => (
+            <div key={entry.entry_id} className="toast">
+              <span style={{ fontSize: 13 }}>Usunięto „{entry.name}”</span>
+              <button type="button" className="toast-undo" onClick={() => void handleUndoDelete(entry)} data-testid="btn-undo-delete">
+                Cofnij
+              </button>
+            </div>
+          ))}
         </div>
       )}
     </div>

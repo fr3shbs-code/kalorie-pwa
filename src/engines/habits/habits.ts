@@ -26,10 +26,10 @@ export const MIN_LIFT = 1.1;
 export const INCOMPLETE_DAY_KCAL = 500;
 const DAY_MS = 86_400_000;
 
-/** EU Reference Intakes (adults) — Regulation (EU) 1169/2011 Annex XIII Part A. */
+/** Modern Polish/EFSA/EU reference intakes (adults; Vit D 15 µg, Potassium 3500 mg). */
 export const EU_RWS: Partial<Record<MicroKey | 'fiber_g' | 'protein_g', number>> = {
   vitamin_a_ug: 800,
-  vitamin_d_ug: 5,
+  vitamin_d_ug: 15,
   vitamin_e_mg: 12,
   vitamin_k_ug: 75,
   vitamin_c_mg: 80,
@@ -41,7 +41,7 @@ export const EU_RWS: Partial<Record<MicroKey | 'fiber_g' | 'protein_g', number>>
   vitamin_b12_ug: 2.5,
   vitamin_b7_ug: 50,
   vitamin_b5_mg: 6,
-  potassium_mg: 2000,
+  potassium_mg: 3500,
   calcium_mg: 800,
   phosphorus_mg: 700,
   magnesium_mg: 375,
@@ -51,6 +51,9 @@ export const EU_RWS: Partial<Record<MicroKey | 'fiber_g' | 'protein_g', number>>
   selenium_ug: 55,
   fiber_g: 25,
 };
+
+const isNonFoodHabitId = (pid: string) =>
+  pid === 'sys_water' || pid === 'sys_caffeine' || pid.startsWith('meal_desc_') || pid === 'meal_described';
 
 export const MICRO_LABELS_PL: Record<MicroKey, string> = {
   vitamin_a_ug: 'Witamina A',
@@ -141,6 +144,7 @@ function mode<T>(values: T[], key: (v: T) => string): T | undefined {
 export function computePreferences(logs: ChronologicalLogEntry[]): Map<string, ProductPreference> {
   const by = new Map<string, ChronologicalLogEntry[]>();
   for (const e of active(logs)) {
+    if (isNonFoodHabitId(e.product_id)) continue;
     if (!by.has(e.product_id)) by.set(e.product_id, []);
     by.get(e.product_id)!.push(e);
   }
@@ -151,7 +155,8 @@ export function computePreferences(logs: ChronologicalLogEntry[]): Map<string, P
     const grams = mode(recent, (e) => String(Math.round(e.entered_weight_g)))!.entered_weight_g;
     const cookingEntry = mode(
       recent.filter((e) => e.cooking),
-      (e) => `${e.cooking!.method}|${e.cooking!.fatType}|${e.cooking!.doneness ?? ''}|${e.cooking!.breaded}|${e.cooking!.weightMode}`,
+      (e) =>
+        `${e.cooking!.method}|${e.cooking!.fatType}|${e.cooking!.doneness ?? ''}|${e.cooking!.breaded}|${e.cooking!.weightMode}|${!!e.cooking!.boneIn}|${e.cooking!.customFatG ?? ''}`,
     );
     const last = list[list.length - 1];
     out.set(pid, {
@@ -170,6 +175,7 @@ export function computePreferences(logs: ChronologicalLogEntry[]): Map<string, P
             breaded: cookingEntry.cooking.breaded,
             weightMode: cookingEntry.cooking.weightMode,
             boneIn: cookingEntry.cooking.boneIn,
+            customFatG: cookingEntry.cooking.customFatG,
           }
         : undefined,
       lastLoggedAtMs: last.consumedAtMs,
@@ -189,6 +195,7 @@ export interface TemporalSuggestion {
   score: number;
   reason: 'habit' | 'fridge';
   preferredGrams: number;
+  preferredPortionLabel?: string;
   preferredCooking?: CookingPreset;
   typicalTime: string; // HH:mm
   count: number;
@@ -202,20 +209,26 @@ export function computeTemporalSuggestions(
 ): TemporalSuggestion[] {
   const nowMin = minutesOfDay(nowMs);
   const nowDow = new Date(nowMs).getDay();
+  const nowIsWeekend = nowDow === 0 || nowDow === 6;
   const todayStr = localDate(nowMs);
   const scores = new Map<string, { score: number; minutes: number[] }>();
   const loggedToday = new Set<string>();
+  const recentlyLoggedSet = new Set<string>();
+  const activeLogs = active(logs);
 
-  for (const e of active(logs)) {
+  for (const e of activeLogs) {
+    if (isNonFoodHabitId(e.product_id)) continue;
     if (e.consumedAtMs > nowMs) continue;
-    if (e.date === todayStr) {
-      loggedToday.add(e.product_id);
-    }
+    if (e.date === todayStr) loggedToday.add(e.product_id);
     const age = nowMs - e.consumedAtMs;
+    if (age < 90 * 60_000) recentlyLoggedSet.add(e.product_id);
     if (age > 120 * DAY_MS) continue;
     const m = minutesOfDay(e.consumedAtMs);
     const dow = new Date(e.consumedAtMs).getDay();
-    const w = recencyWeight(age) * timeOfDayWeight(m, nowMin) * (dow === nowDow ? 1.5 : 1);
+    const isWeekend = dow === 0 || dow === 6;
+    // Match weekday vs weekend normalized (~2.5x balance for weekend scarcity)
+    const dayTypeBoost = isWeekend === nowIsWeekend ? (nowIsWeekend ? 2.2 : 1.35) : 0.75;
+    const w = recencyWeight(age) * timeOfDayWeight(m, nowMin) * dayTypeBoost;
     const s = scores.get(e.product_id) ?? { score: 0, minutes: [] };
     s.score += w;
     s.minutes.push(m);
@@ -227,11 +240,8 @@ export function computeTemporalSuggestions(
   for (const [pid, s] of scores) {
     const pref = prefs.get(pid);
     if (!pref) continue;
-    // Something eaten once long ago at this hour shouldn't be suggested.
     if (pref.count < 2 && s.score < 0.5) continue;
-    // De-prioritise items already logged in the last 90 minutes
-    const recentlyLogged = active(logs).some((e) => e.product_id === pid && nowMs - e.consumedAtMs < 90 * 60_000 && e.consumedAtMs <= nowMs);
-    let score = s.score * (recentlyLogged ? 0.2 : 1) * (loggedToday.has(pid) ? 0.8 : 1);
+    let score = s.score * (recentlyLoggedSet.has(pid) ? 0.2 : 1) * (loggedToday.has(pid) ? 0.8 : 1);
     if (inboxItems.some((i) => i.product_id === pid)) score *= 1.3;
     if (score < 0.15) continue;
     out.push({
@@ -241,6 +251,7 @@ export function computeTemporalSuggestions(
       score: Math.round(score * 1000) / 1000,
       reason: 'habit',
       preferredGrams: pref.preferredGrams,
+      preferredPortionLabel: pref.preferredPortionLabel,
       preferredCooking: pref.preferredCooking,
       typicalTime: hhmm(circularMeanMinute(s.minutes)),
       count: pref.count,
@@ -450,11 +461,12 @@ export function computeConsumptionProfile(
 
   const evalWindow = (w: typeof days7, window: 7 | 30, threshold: number) => {
     if (!w.avg || w.completeDays < (window === 7 ? 3 : 10)) return;
-    for (const [key, ref] of Object.entries(EU_RWS)) {
+    for (const [key, refVal] of Object.entries(EU_RWS)) {
+      if (key === 'protein_g') continue;
+      const ref = key === 'fiber_g' ? (profile?.targets.fiber_g ?? refVal) : refVal;
       if (!ref) continue;
       let v: number;
       if (key === 'fiber_g') v = w.avg.fiber_g;
-      else if (key === 'protein_g') continue;
       else v = w.avg.micros[key as MicroKey] ?? 0;
       const pct = (v / ref) * 100;
       if (pct < threshold) {
@@ -486,6 +498,22 @@ export function computeConsumptionProfile(
   evalWindow(days7, 7, 70);
   evalWindow(days30, 30, 75);
 
+  // Deduplicate same nutrient keeping the 30d window if present, and prioritize excess + protein/fiber first!
+  const byKey = new Map<string, NutrientAlert>();
+  for (const a of alerts) {
+    const prev = byKey.get(a.key);
+    if (!prev || a.window === 30) byKey.set(a.key, a);
+  }
+  const priorityOf = (a: NutrientAlert) => {
+    if (a.kind === 'excess') return 0;
+    if (a.key === 'protein_g' || a.key === 'fiber_g') return 1;
+    if (a.key === 'potassium_mg' || a.key === 'vitamin_d_ug' || a.key === 'iron_mg' || a.key === 'magnesium_mg') return 2;
+    return 3;
+  };
+  const prioritizedAlerts = [...byKey.values()].sort(
+    (a, b) => priorityOf(a) - priorityOf(b) || a.percent - b.percent,
+  );
+
   // Recurring store products & store share (last 30 days)
   const since = nowMs - 30 * DAY_MS;
   const storeCounts = new Map<string, { name: string; store: string; n: number }>();
@@ -508,14 +536,17 @@ export function computeConsumptionProfile(
   const preferences = computePreferences(logs);
   const topProducts = [...preferences.values()].sort((a, b) => b.count - a.count).slice(0, 10);
 
-  return { days7, days30, alerts, recurringStoreProducts: recurring, storeShare30d: storeShare, topProducts, preferences };
+  return { days7, days30, alerts: prioritizedAlerts, recurringStoreProducts: recurring, storeShare30d: storeShare, topProducts, preferences };
 }
 
 /** Product → boost map used to personalise search ranking. */
 export function personalBoostMap(logs: ChronologicalLogEntry[], nowMs: number): Map<string, number> {
   const m = new Map<string, number>();
   for (const e of active(logs)) {
-    const w = recencyWeight(nowMs - e.consumedAtMs) * 2;
+    if (isNonFoodHabitId(e.product_id)) continue;
+    const age = nowMs - e.consumedAtMs;
+    if (age < 0) continue;
+    const w = recencyWeight(age) * 1.5;
     m.set(e.product_id, (m.get(e.product_id) ?? 0) + w);
   }
   return m;

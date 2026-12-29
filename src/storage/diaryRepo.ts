@@ -166,10 +166,13 @@ export class DiaryRepository {
   }
 
   async getAllActiveEntries(): Promise<ChronologicalLogEntry[]> {
+    return this.getAllEntries(false);
+  }
+
+  async getAllEntries(includeDeleted = false): Promise<ChronologicalLogEntry[]> {
     const db = await this.db();
     const list = await db.getAll('diary_entries');
-    return list
-      .filter((e) => !e.deletedAtMs)
+    return (includeDeleted ? list : list.filter((e) => !e.deletedAtMs))
       .sort((a, b) => a.consumedAtMs - b.consumedAtMs)
       .map(stripMonth);
   }
@@ -316,9 +319,13 @@ export class DiaryRepository {
     return { ...DEFAULT_USER_PROFILE };
   }
 
-  async saveProfile(profile: UserProfile): Promise<UserProfile> {
+  async saveProfile(profile: UserProfile, preserveTimestamp = false): Promise<UserProfile> {
     const db = await this.db();
-    const next: UserProfile = { ...profile, schemaVersion: SCHEMA_VERSION, updatedAtMs: Date.now() };
+    const next: UserProfile = {
+      ...profile,
+      schemaVersion: SCHEMA_VERSION,
+      updatedAtMs: preserveTimestamp && Number.isFinite(profile.updatedAtMs) ? profile.updatedAtMs : Date.now(),
+    };
     await db.put('kv_meta', { key: 'profile', value: next, updatedAtMs: next.updatedAtMs });
     return next;
   }
@@ -330,9 +337,10 @@ export class DiaryRepository {
     return { ...DEFAULT_APP_SETTINGS };
   }
 
-  async saveSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
+  async saveSettings(patch: Partial<AppSettings>, preserveTimestamp = false): Promise<AppSettings> {
     const cur = await this.getSettings();
-    const next: AppSettings = { ...cur, ...patch, schemaVersion: SCHEMA_VERSION, updatedAtMs: Date.now() };
+    const ts = preserveTimestamp && typeof patch.updatedAtMs === 'number' ? patch.updatedAtMs : Date.now();
+    const next: AppSettings = { ...cur, ...patch, schemaVersion: SCHEMA_VERSION, updatedAtMs: ts };
     const db = await this.db();
     await db.put('kv_meta', { key: 'settings', value: next, updatedAtMs: next.updatedAtMs });
     return next;

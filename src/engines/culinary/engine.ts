@@ -41,6 +41,7 @@ export interface MethodYield {
   moistureChangePct: number;
   intrinsicFatChangePct: number;
   retnCode: string;
+  breadedRetnCode?: string;
 }
 
 export interface MethodEntry extends Partial<MethodYield> {
@@ -215,6 +216,25 @@ export function availableMethods(ref: CulinaryReference, cat: string | null | un
   return ['none', ...(Object.keys(ref.yieldFactors[cat!].methods) as CookingMethod[])];
 }
 
+export function isLikelyBonelessName(name: string): boolean {
+  return /\b(?:b\/k|bez\s+kosci|bez\s+kości|filet|piers|pierś|polędwicz|poledwicz)\b/i.test(name);
+}
+
+const BREADABLE_CATEGORIES = new Set([
+  'poultry_breast',
+  'poultry_thigh_quarter',
+  'pork_loin',
+  'pork_chop',
+  'beef_steak',
+  'fish_lean',
+  'fish_fatty',
+  'veg_firm',
+]);
+
+export function isBreadableCategory(cat: string | null | undefined): boolean {
+  return !!cat && BREADABLE_CATEGORIES.has(cat);
+}
+
 export function resolveMethodYield(
   ref: CulinaryReference,
   cat: string,
@@ -234,6 +254,7 @@ export function resolveMethodYield(
       moistureChangePct: entry.moistureChangePct ?? 0,
       intrinsicFatChangePct: entry.intrinsicFatChangePct ?? 0,
       retnCode: entry.retnCode ?? '',
+      breadedRetnCode: entry.breadedRetnCode,
     },
     doneness: null,
   };
@@ -333,14 +354,19 @@ export function calculateCookedNutrition(ref: CulinaryReference, input: CookingI
   const edibleWeighed = weighed * (1 - boneFrac);
   const boneRefuseG = weighed - edibleWeighed;
 
-  // Custom fat (grams put in the pan) -> absorbed amount independent of weight
-  const customFat = input.customFatG !== undefined && input.customFatG > 0 && input.fatType !== 'none' ? input.customFatG : undefined;
+  // Custom fat (grams put in the pan) -> 0 explicitly disables table fat absorption!
+  const customFat =
+    input.customFatG !== undefined && Number.isFinite(input.customFatG) && input.customFatG >= 0 && input.fatType !== 'none'
+      ? input.customFatG
+      : undefined;
 
   let rawW: number;
   let mFat: number;
   let yEff: number;
   if (customFat !== undefined) {
-    mFat = customFat * ref.fatAbsorption.customFatPanEfficiency;
+    // Eggs (scrambled/omelette) and spray are effectively 100% consumed; meats leave fat in the pan (0.65)
+    const eff = cat === 'eggs' || input.fatType === 'spray' ? 1 : ref.fatAbsorption.customFatPanEfficiency;
+    mFat = customFat * eff;
     if (input.weightMode === 'raw') {
       rawW = edibleWeighed;
     } else {
@@ -370,8 +396,11 @@ export function calculateCookedNutrition(ref: CulinaryReference, input: CookingI
   if (-rendered > baseFatG) rendered = -baseFatG;
   const satRatio = p.per_100g.fat_g > 0 ? p.per_100g.saturated_fat_g / p.per_100g.fat_g : 0;
 
-  // Retention
-  const retn = ref.retentionFactors[y.retnCode];
+  // Retention (prefer breadedRetnCode when breaded and available)
+  const effectiveRetnCode = breaded && y.breadedRetnCode && ref.retentionFactors[y.breadedRetnCode]
+    ? y.breadedRetnCode
+    : y.retnCode;
+  const retn = ref.retentionFactors[effectiveRetnCode];
   const defaults = ref.unlistedNutrientRetentionDefaults[methodGroup(input.method)] ?? {};
   const retentionApplied: Partial<Record<MicroKey, number>> = {};
   const retention = (k: MicroKey): number => {
@@ -391,10 +420,13 @@ export function calculateCookedNutrition(ref: CulinaryReference, input: CookingI
   const micros: Micronutrients = {};
   addMicrosScaled(micros, p.micronutrients ?? {}, rawW, retention);
 
-  // Water balance of the base food
+  // Water balance of the base food (do NOT fabricate water_g if base product has none)
   const waterDelta = rawW * (y.yieldBase - 1) - rendered;
-  const rawWater = ((p.micronutrients?.water_g ?? 0) * rawW) / 100;
-  micros.water_g = Math.max(0, rawWater + waterDelta);
+  const hasBaseWater = typeof p.micronutrients?.water_g === 'number';
+  if (hasBaseWater) {
+    const rawWater = (p.micronutrients!.water_g! * rawW) / 100;
+    micros.water_g = Math.max(0, rawWater + waterDelta);
+  }
 
   // Absorbed cooking fat (its own water evaporates -> only lipid solids stay)
   let absorbedFatKcal = 0;
