@@ -5,6 +5,7 @@ import { EU_RWS, MICRO_LABELS_PL, microUnit } from '../engines/habits/habits';
 import type { AuthState } from '../sync/gisAuth';
 import type { SyncStatus } from '../sync/syncEngine';
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, SettingsIcon, TrendsIcon } from './Icons';
+import { EcoAppSwitcher } from './EcoAppSwitcher';
 
 interface MacroHeaderProps {
   date: string;
@@ -190,6 +191,7 @@ export const MacroHeader: React.FC<MacroHeaderProps> = ({
             <button type="button" className="icon-btn icon-btn-sm" aria-label="Ustawienia i Google Drive" onClick={onOpenSettings} data-testid="btn-settings">
               <SettingsIcon />
             </button>
+            <EcoAppSwitcher currentApp="kalorie" />
           </div>
         </div>
 
