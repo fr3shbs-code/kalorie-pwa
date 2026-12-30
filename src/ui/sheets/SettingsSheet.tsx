@@ -349,7 +349,7 @@ export const SettingsSheet: React.FC<{
                 <input
                   id="google-client-id"
                   className="input"
-                  placeholder="xxxxx.apps.googleusercontent.com"
+                  placeholder="Client ID z Google Cloud…"
                   value={clientId}
                   onChange={(e) => {
                     clientIdInitializedRef.current = true;

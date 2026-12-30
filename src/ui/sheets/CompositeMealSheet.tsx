@@ -182,7 +182,7 @@ export const CompositeMealSheet: React.FC<{
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                style={{ minHeight: 28, padding: '0 8px', fontSize: 11 }}
+                style={{ minHeight: 28, padding: '0 8px', fontSize: 12 }}
                 onClick={() => {
                   setEditingMealId(null);
                   setName('');

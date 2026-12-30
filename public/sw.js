@@ -1,5 +1,5 @@
 /**
- * App-Shell Service Worker (v10).
+ * App-Shell Service Worker (v11).
  *
  * Caching policy (iPhone Safari PWA safe):
  *  - Navigation / HTML (index.html, /): NETWORK-FIRST (cache: 'no-cache'), falling back
@@ -12,7 +12,7 @@
  *    (those shards are managed by IndexedDB with explicit 80 MB LRU eviction).
  *  - NetworkOnly for Google Identity Services, Google Drive API, and OpenFoodFacts live API.
  */
-const CACHE_NAME = 'kalorie-shell-v10';
+const CACHE_NAME = 'kalorie-shell-v11';
 const BASE = new URL('./', self.registration.scope).pathname;
 const PRECACHE_URLS = [
   `${BASE}index.html`,

@@ -24,36 +24,36 @@
   --text-muted: var(--eco-text-secondary);
   --text-dim: var(--eco-text-muted);
 
-  /* Revolut-style dark primary pill CTA on light canvas */
-  --cta-bg: #111317;
+  /* Stripe × Revolut primary CTA on light canvas */
+  --cta-bg: #0A2540;
   --cta-ink: #FFFFFF;
-  --cta-pressed: #1E222B;
+  --cta-pressed: #163B61;
 
-  /* Signature Kalorie accent (Emerald) + functional macro hues (light-mode accessible) */
+  /* Signature Kalorie accent (Teal) + functional macro hues */
   --kcal: var(--eco-accent);
-  --protein: #2563eb;
-  --carbs: #d97706;
-  --fat: #7c3aed;
-  --water: #0284c7;
-  --caffeine: #92400e;
-  --danger: #dc2626;
-  --danger-bg: rgba(239, 68, 68, 0.1);
-  --danger-text: #b91c1c;
+  --protein: #0066CC;
+  --carbs: #B45309;
+  --fat: #635BFF;
+  --water: #0077CC;
+  --caffeine: #92400E;
+  --danger: #C91A3C;
+  --danger-bg: #FDECEF;
+  --danger-text: #B01533;
   --accent: var(--eco-accent);
 
-  --store-bg: rgba(37, 99, 235, 0.1);
-  --store-text: #1d4ed8;
-  --cooking-bg: rgba(217, 119, 6, 0.12);
-  --cooking-text: #b45309;
-  --soft-ok-bg: rgba(16, 185, 129, 0.12);
-  --soft-ok-border: rgba(16, 185, 129, 0.3);
-  --soft-ok-text: #047857;
-  --sheet-grabber: rgba(15, 23, 42, 0.16);
-  --shadow-toast: 0 16px 38px -6px rgba(15, 23, 42, 0.18), 0 2px 6px rgba(15, 23, 42, 0.06);
+  --store-bg: #E8F2FC;
+  --store-text: #0055AA;
+  --cooking-bg: #FEF5E4;
+  --cooking-text: #A16207;
+  --soft-ok-bg: #E5F6F3;
+  --soft-ok-border: rgba(0, 138, 117, 0.28);
+  --soft-ok-text: #007260;
+  --sheet-grabber: rgba(10, 37, 64, 0.16);
+  --shadow-toast: 0 18px 42px -8px rgba(10, 37, 64, 0.34);
 
   --radius-sm: 12px;
   --radius-md: 16px;
-  --radius-lg: 22px;
+  --radius-lg: 18px;
 
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -63,28 +63,28 @@
 }
 
 [data-theme="dark"] {
-  --cta-bg: #f4f5f7;
-  --cta-ink: #0a0c10;
-  --cta-pressed: #d1d5db;
+  --cta-bg: #635BFF;
+  --cta-ink: #FFFFFF;
+  --cta-pressed: #7A73FF;
 
-  --protein: #5e9eff;
-  --carbs: #e9a94b;
-  --fat: #a88bfa;
-  --water: #4fc3f7;
-  --caffeine: #c8925a;
-  --danger: #f87171;
-  --danger-bg: rgba(229, 83, 83, 0.14);
-  --danger-text: #fca5a5;
+  --protein: #58ABFF;
+  --carbs: #F5C451;
+  --fat: #A8A3FF;
+  --water: #58ABFF;
+  --caffeine: #E0A86F;
+  --danger: #FF6B86;
+  --danger-bg: rgba(255, 93, 122, 0.18);
+  --danger-text: #FF94A8;
 
-  --store-bg: rgba(94, 158, 255, 0.14);
-  --store-text: #8bb8ff;
-  --cooking-bg: rgba(233, 169, 75, 0.14);
-  --cooking-text: #f0be6e;
-  --soft-ok-bg: rgba(52, 211, 153, 0.14);
-  --soft-ok-border: rgba(52, 211, 153, 0.34);
-  --soft-ok-text: #6ee7b7;
-  --sheet-grabber: rgba(255, 255, 255, 0.22);
-  --shadow-toast: 0 12px 32px rgba(0, 0, 0, 0.72);
+  --store-bg: rgba(71, 161, 255, 0.16);
+  --store-text: #8AC4FF;
+  --cooking-bg: rgba(245, 196, 81, 0.16);
+  --cooking-text: #F7D47A;
+  --soft-ok-bg: rgba(0, 212, 182, 0.15);
+  --soft-ok-border: rgba(44, 226, 200, 0.34);
+  --soft-ok-text: #2CE2C8;
+  --sheet-grabber: rgba(182, 197, 212, 0.28);
+  --shadow-toast: 0 18px 42px -8px rgba(0, 0, 0, 0.65);
 }
 
 *,
@@ -116,7 +116,7 @@ body,
 html[data-theme="dark"],
 [data-theme="dark"] body,
 [data-theme="dark"] #root {
-  background-image: radial-gradient(circle at 50% 0%, rgba(52, 211, 153, 0.08) 0%, rgba(10, 12, 16, 0) 46%);
+  background-image: radial-gradient(circle at 50% 0%, rgba(0, 212, 182, 0.10) 0%, rgba(7, 19, 33, 0) 48%);
   background-attachment: fixed;
 }
 
@@ -159,7 +159,7 @@ button:active {
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
-  max-width: 520px;
+  max-width: 440px;
   margin: 0 auto;
   background: var(--bg);
   position: relative;
@@ -295,46 +295,35 @@ button:active {
   50% { opacity: 0.35; }
 }
 
-/* Revolut Brushed Dark Titanium Hero Card (matches Sejf Finansowy) */
+/* Stripe × Revolut Teal/Blurple Mesh Hero Card */
 .hero-card {
+  width: 100%;
   position: relative;
   overflow: hidden;
   background:
-    linear-gradient(
-      118deg,
-      rgba(255, 255, 255, 0) 18%,
-      rgba(255, 255, 255, 0.065) 44%,
-      rgba(255, 255, 255, 0.015) 53%,
-      rgba(255, 255, 255, 0) 76%
-    ),
-    repeating-linear-gradient(
-      0deg,
-      rgba(255, 255, 255, 0.012) 0px,
-      rgba(255, 255, 255, 0.012) 1px,
-      transparent 1px,
-      transparent 3px
-    ),
-    linear-gradient(135deg, #1D222A 0%, #0E1116 52%, #242B35 100%);
+    radial-gradient(115% 90% at 90% 8%, rgba(0, 212, 182, 0.42) 0%, rgba(0, 212, 182, 0) 56%),
+    radial-gradient(90% 80% at 10% 100%, rgba(99, 91, 255, 0.34) 0%, rgba(99, 91, 255, 0) 58%),
+    linear-gradient(145deg, #0A2540 0%, #0A2E3B 55%, #061A26 100%);
   border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.18),
-    0 16px 36px -10px rgba(14, 17, 22, 0.34);
-  border-radius: 24px;
+    0 16px 34px -14px rgba(10, 37, 64, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.20);
+  border-radius: 22px;
   color: #FFFFFF;
 }
 
-/* Hero Macro Summary Card — crisp white display numbers over brushed titanium */
+/* Hero Macro Summary Card — unified 18px padding and crisp tabular numbers */
 .macro-card {
   width: 100%;
   text-align: left;
-  padding: 16px 18px 15px;
+  padding: 18px;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  --protein: #60a5fa;
-  --carbs: #fbbf24;
-  --fat: #c084fc;
-  --kcal: #34d399;
+  --protein: #58ABFF;
+  --carbs: #F5C451;
+  --fat: #A8A3FF;
+  --kcal: #2CE2C8;
 }
 
 .kcal-row {
@@ -358,10 +347,10 @@ button:active {
 
 .kcal-main {
   font-family: var(--eco-font-display);
-  font-size: 36px;
-  font-weight: 800;
-  line-height: 1.02;
-  letter-spacing: -0.035em;
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
   color: #FFFFFF;
 }
@@ -449,7 +438,7 @@ button:active {
 }
 
 .macro-mini-head span {
-  font-size: 11px;
+  font-size: 12px;
   color: rgba(255, 255, 255, 0.62);
 }
 
@@ -820,7 +809,7 @@ button:active {
   transform: translateX(-50%);
   bottom: var(--vv-offset);
   width: 100%;
-  max-width: 520px;
+  max-width: 440px;
   z-index: 40;
   background: var(--eco-glass);
   backdrop-filter: blur(22px);
@@ -900,7 +889,7 @@ button:active {
   bottom: calc(68px + max(12px, var(--safe-bottom)) + var(--vv-offset));
   top: calc(var(--safe-top) + 54px);
   width: 100%;
-  max-width: 520px;
+  max-width: 440px;
   z-index: 38;
   background: var(--eco-bg);
   display: flex;
@@ -998,7 +987,7 @@ button:active {
 
 .sheet {
   width: 100%;
-  max-width: 520px;
+  max-width: 440px;
   max-height: 92dvh;
   background: var(--surface);
   border-top: 1px solid var(--hairline);
@@ -1505,6 +1494,6 @@ button:active {
   }
   .sync-pill {
     padding: 0 8px;
-    font-size: 11px;
+    font-size: 12px;
   }
 }

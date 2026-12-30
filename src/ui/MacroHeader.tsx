@@ -71,7 +71,7 @@ function getLast14Days(todayIso: string): string[] {
 }
 
 function syncLabel(s: SyncStatus, a: AuthState): string {
-  if (s.state === 'syncing' || a.status === 'authenticating') return 'Sync...';
+  if (s.state === 'syncing' || a.status === 'authenticating') return 'Sync…';
   if (s.state === 'offline') return s.pendingCount > 0 ? `Offline (${s.pendingCount})` : 'Offline';
   if (a.status === 'signed_in') {
     if (s.state === 'error') return s.pendingCount > 0 ? `Błąd (${s.pendingCount})` : 'Błąd sync';
@@ -154,18 +154,20 @@ export const MacroHeader: React.FC<MacroHeaderProps> = ({
             <span
               aria-hidden="true"
               style={{
-                width: 30,
-                height: 30,
-                borderRadius: 10,
-                background: 'var(--eco-accent)',
-                color: 'var(--eco-accent-ink)',
-                fontWeight: 800,
+                width: 34,
+                height: 34,
+                borderRadius: 11,
+                background: 'linear-gradient(135deg, #00A991 0%, #0A2540 100%)',
+                color: '#FFFFFF',
+                fontWeight: 700,
                 fontSize: 14,
+                letterSpacing: '-0.02em',
+                boxShadow: '0 4px 10px -2px rgba(10, 37, 64, 0.25)',
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 flexShrink: 0,
-                marginRight: 2,
+                marginRight: 4,
               }}
             >
               K
@@ -335,7 +337,7 @@ export const MacroHeader: React.FC<MacroHeaderProps> = ({
                     <div className="bar-fill" style={{ width: `${pct(drunkWaterMl, t.water_ml)}%`, background: 'var(--water)' }} />
                   </div>
                   {foodWaterMl > 0 && (
-                    <span style={{ fontSize: 11, color: 'var(--text-dim)' }}>(+{foodWaterMl} ml z jedzenia)</span>
+                    <span style={{ fontSize: 12, color: 'var(--text-dim)' }}>(+{foodWaterMl} ml z jedzenia)</span>
                   )}
                 </div>
                 <div className="micro-item">

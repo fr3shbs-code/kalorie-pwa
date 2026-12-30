@@ -18,7 +18,7 @@ export const TrendsSheet: React.FC<{
   };
 
   const renderAvgMicros = (avg: NonNullable<ConsumptionProfile['days7']['avg']>) => (
-    <span style={{ fontSize: 11, color: 'var(--text-dim)', lineHeight: 1.45 }}>
+    <span style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.45 }}>
       Bł. {Math.round(avg.fiber_g)}g · K {Math.round(avg.micros.potassium_mg ?? 0)}mg · Na {Math.round(avg.micros.sodium_mg ?? 0)}mg
       <br />
       Woda {Math.round(avg.micros.water_g ?? 0)}ml · Kof. {Math.round(avg.micros.caffeine_mg ?? 0)}mg
@@ -47,7 +47,7 @@ export const TrendsSheet: React.FC<{
         <div className="sheet-body">
           <div className="grid-2">
             <div className="stat-card">
-              <span style={{ fontSize: 11, color: 'var(--text-dim)' }}>ŚREDNIA 7 DNI ({formatFullDaysPl(profile.days7.completeDays)})</span>
+              <span style={{ fontSize: 12, color: 'var(--text-dim)' }}>ŚREDNIA 7 DNI ({formatFullDaysPl(profile.days7.completeDays)})</span>
               {profile.days7.avg ? (
                 <>
                   <strong style={{ fontSize: 18 }}>{Math.round(profile.days7.avg.kcal)} kcal</strong>
@@ -62,7 +62,7 @@ export const TrendsSheet: React.FC<{
             </div>
 
             <div className="stat-card">
-              <span style={{ fontSize: 11, color: 'var(--text-dim)' }}>ŚREDNIA 30 DNI ({formatFullDaysPl(profile.days30.completeDays)})</span>
+              <span style={{ fontSize: 12, color: 'var(--text-dim)' }}>ŚREDNIA 30 DNI ({formatFullDaysPl(profile.days30.completeDays)})</span>
               {profile.days30.avg ? (
                 <>
                   <strong style={{ fontSize: 18 }}>{Math.round(profile.days30.avg.kcal)} kcal</strong>
@@ -124,7 +124,7 @@ export const TrendsSheet: React.FC<{
                   <div key={r.product_id} className="stat-card" style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
                       <strong style={{ fontSize: 13 }}>{r.name}</strong>
-                      <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{r.store}</div>
+                      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{r.store}</div>
                     </div>
                     <span className="badge">{r.count30d}× ({r.perWeek}/tydz.)</span>
                   </div>
@@ -152,7 +152,7 @@ export const TrendsSheet: React.FC<{
                     <div key={p.product_id} className="stat-card" style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                       <div style={{ minWidth: 0, flex: 1 }}>
                         <div style={{ fontSize: 13, fontWeight: 600 }}>{p.name}</div>
-                        {cookDesc && <div style={{ fontSize: 11, color: 'var(--cooking-text)' }}>{cookDesc}</div>}
+                        {cookDesc && <div style={{ fontSize: 12, color: 'var(--cooking-text)' }}>{cookDesc}</div>}
                       </div>
                       <span className="badge" style={{ flexShrink: 0 }}>{Math.round(p.preferredGrams)}g · {p.count}×</span>
                     </div>

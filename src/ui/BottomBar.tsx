@@ -35,7 +35,7 @@ export const BottomBar: React.FC<{
         className="search-input"
         type="search"
         enterKeyHint="search"
-        placeholder="Szukaj lub wpisz posiłek..."
+        placeholder="Szukaj lub wpisz posiłek…"
         value={query}
         onFocus={onSearchFocus}
         onChange={(e) => onQueryChange(e.target.value)}

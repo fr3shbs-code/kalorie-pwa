@@ -134,7 +134,7 @@ export const SearchOverlay: React.FC<{
             </div>
             <div className="result-kcal">
               <strong style={{ fontSize: 14 }}>{Math.round(entry.k)} kcal</strong>
-              <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                 B{Math.round(entry.p)} W{Math.round(entry.cb)} T{Math.round(entry.f)}
               </div>
             </div>

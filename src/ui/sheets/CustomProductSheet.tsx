@@ -340,7 +340,7 @@ export const CustomProductSheet: React.FC<{
                 <div key={mp.product_id} className="custom-product-row">
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div style={{ fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{mp.name}</div>
-                    <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                       {Math.round(mp.per_100g.kcal)} kcal/100g{mp.ean ? ` · ${mp.ean}` : ''}
                     </div>
                   </div>

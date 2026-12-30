@@ -5,16 +5,16 @@ type EcoAppKey = 'kalorie' | 'forma' | 'sejf' | 'hub';
 const ECO_APPS: Array<{
   key: EcoAppKey;
   name: string;
-  sub: string;
   letter: string;
+  gradient: string;
   accent: string;
   urlStorageKey: string;
   defaultUrl: string;
 }> = [
-  { key: 'kalorie', name: 'Kalorie', sub: 'Dieta i energia', letter: 'K', accent: '#34d399', urlStorageKey: 'eco_url_kalorie', defaultUrl: 'https://kalorie-pwa-845904636347.europe-west3.run.app' },
-  { key: 'forma', name: 'Forma', sub: 'Trening i sen', letter: 'F', accent: '#38bdf8', urlStorageKey: 'eco_url_forma', defaultUrl: 'https://forma-pwa-845904636347.europe-west3.run.app' },
-  { key: 'sejf', name: 'Sejf', sub: 'Budżet i promocje', letter: 'S', accent: '#f59e0b', urlStorageKey: 'eco_url_sejf', defaultUrl: 'https://sejf-finansowy-845904636347.europe-west3.run.app' },
-  { key: 'hub', name: 'Samopoczucie', sub: 'Nastrój i tło', letter: 'E', accent: '#818cf8', urlStorageKey: 'eco_url_hub', defaultUrl: 'https://ecosystem-hub-845904636347.europe-west3.run.app' },
+  { key: 'kalorie', name: 'Kalorie', letter: 'K', gradient: 'linear-gradient(135deg, #00A991, #0A2540)', accent: '#00A991', urlStorageKey: 'eco_url_kalorie', defaultUrl: 'https://kalorie-pwa-845904636347.europe-west3.run.app' },
+  { key: 'forma', name: 'Forma', letter: 'F', gradient: 'linear-gradient(135deg, #0073E6, #0A2540)', accent: '#0073E6', urlStorageKey: 'eco_url_forma', defaultUrl: 'https://forma-pwa-845904636347.europe-west3.run.app' },
+  { key: 'sejf', name: 'Sejf', letter: 'S', gradient: 'linear-gradient(135deg, #635BFF, #0A2540)', accent: '#635BFF', urlStorageKey: 'eco_url_sejf', defaultUrl: 'https://sejf-finansowy-845904636347.europe-west3.run.app' },
+  { key: 'hub', name: 'Samopoczucie', letter: 'E', gradient: 'linear-gradient(135deg, #7A73FF, #161842)', accent: '#7A73FF', urlStorageKey: 'eco_url_hub', defaultUrl: 'https://ecosystem-hub-845904636347.europe-west3.run.app' },
 ];
 
 const THEME_KEY = 'eco_theme';
@@ -39,7 +39,7 @@ function syncThemeColorMeta(theme: 'light' | 'dark'): void {
   if (typeof document === 'undefined') return;
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
   if (meta) {
-    meta.content = theme === 'dark' ? '#0a0c10' : '#F3F5F8';
+    meta.content = theme === 'dark' ? '#071321' : '#F6F9FC';
   }
 }
 
@@ -81,22 +81,21 @@ export const EcoAppSwitcher: React.FC<{ currentApp: EcoAppKey }> = ({ currentApp
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        aria-label="Przełącz aplikację ekosystemu"
+        aria-label="Przełącz aplikację"
         aria-expanded={open}
         aria-haspopup="menu"
-        title="Aplikacje PersonalEcosystem"
+        title="Aplikacje ekosystemu"
         style={{
-          width: 40,
-          height: 40,
+          width: 36,
+          height: 36,
           borderRadius: 9999,
           border: '1px solid var(--eco-border)',
-          background: 'var(--eco-surface)',
+          background: 'var(--eco-surface-interactive)',
           color: 'var(--eco-text)',
           display: 'inline-flex',
           alignItems: 'center',
           justifyContent: 'center',
           cursor: 'pointer',
-          boxShadow: 'var(--eco-shadow-card)',
         }}
       >
         <span className="eco-waffle-grid" aria-hidden="true">
@@ -111,21 +110,30 @@ export const EcoAppSwitcher: React.FC<{ currentApp: EcoAppKey }> = ({ currentApp
           role="menu"
           style={{
             position: 'absolute',
-            top: 48,
+            top: 44,
             right: 0,
             zIndex: 90,
-            width: 240,
-            padding: 12,
+            width: 264,
+            padding: 14,
             borderRadius: 20,
             background: 'var(--eco-surface)',
             border: '1px solid var(--eco-border-strong)',
-            boxShadow: 'var(--eco-shadow-nav)',
+            boxShadow: '0 18px 42px -12px rgba(10,37,64,0.34)',
           }}
         >
-          <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--eco-text-secondary)', marginBottom: 8 }}>
-            PersonalEcosystem
+          <div
+            style={{
+              fontSize: 12,
+              fontWeight: 600,
+              letterSpacing: '0.04em',
+              textTransform: 'uppercase',
+              color: 'var(--eco-text-muted)',
+              marginBottom: 10,
+            }}
+          >
+            Ekosystem
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
             {ECO_APPS.map((app) => {
               const isCurrent = app.key === currentApp;
               const url = safeGetStorage(app.urlStorageKey) || app.defaultUrl;
@@ -142,8 +150,8 @@ export const EcoAppSwitcher: React.FC<{ currentApp: EcoAppKey }> = ({ currentApp
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
-                    gap: 4,
-                    padding: '10px 6px',
+                    gap: 6,
+                    padding: '10px 8px',
                     borderRadius: 14,
                     border: isCurrent ? `1px solid ${app.accent}` : '1px solid var(--eco-border)',
                     background: isCurrent ? 'var(--eco-accent-soft)' : 'var(--eco-surface-elevated)',
@@ -153,12 +161,12 @@ export const EcoAppSwitcher: React.FC<{ currentApp: EcoAppKey }> = ({ currentApp
                 >
                   <span
                     style={{
-                      width: 30,
-                      height: 30,
+                      width: 32,
+                      height: 32,
                       borderRadius: 10,
-                      background: app.accent,
-                      color: '#0a0c10',
-                      fontWeight: 800,
+                      background: app.gradient,
+                      color: '#FFFFFF',
+                      fontWeight: 700,
                       fontSize: 13,
                       display: 'inline-flex',
                       alignItems: 'center',
@@ -167,7 +175,7 @@ export const EcoAppSwitcher: React.FC<{ currentApp: EcoAppKey }> = ({ currentApp
                   >
                     {app.letter}
                   </span>
-                  <span style={{ fontSize: 12, fontWeight: 600 }}>{app.name}</span>
+                  <span style={{ fontSize: 12, fontWeight: 600, lineHeight: 1 }}>{app.name}</span>
                 </button>
               );
             })}
@@ -176,19 +184,20 @@ export const EcoAppSwitcher: React.FC<{ currentApp: EcoAppKey }> = ({ currentApp
             type="button"
             onClick={toggleTheme}
             style={{
-              marginTop: 8,
+              marginTop: 10,
               width: '100%',
-              padding: '8px 10px',
-              borderRadius: 9999,
+              minHeight: 38,
+              padding: '8px 12px',
+              borderRadius: 12,
               border: '1px solid var(--eco-border)',
-              background: 'var(--eco-surface-elevated)',
+              background: 'var(--eco-surface-interactive)',
               color: 'var(--eco-text)',
               fontSize: 12,
               fontWeight: 600,
               cursor: 'pointer',
             }}
           >
-            Motyw: {theme === 'dark' ? 'Dark OLED' : 'Jasny'} (zmień)
+            Motyw: {theme === 'dark' ? 'Ciemny' : 'Jasny'} · zmień
           </button>
         </div>
       )}

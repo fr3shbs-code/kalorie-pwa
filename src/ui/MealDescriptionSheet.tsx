@@ -494,7 +494,7 @@ export const MealDescriptionSheet: React.FC<{
                           ))}
                         </div>
                         {row.autoAddedNote && (
-                          <div style={{ fontSize: 11, color: 'var(--carbs)', marginTop: 3 }}>
+                          <div style={{ fontSize: 12, color: 'var(--carbs)', marginTop: 3 }}>
                             {row.autoAddedNote}
                           </div>
                         )}

@@ -1,47 +1,47 @@
 /* ============================================================================
- * PersonalEcosystem Design System — Shared Tokens (v2.0)
- * Source of truth: fr3shbs-code/personal-ecosystem-core/packages/core/src/design/tokens.css
- * Google-style unified visual shell across:
- *   - kalorie-pwa   (data-app="kalorie"  -> Emerald)
- *   - forma-pwa     (data-app="forma"    -> Sky Blue)
- *   - sejf-finansowy(data-app="sejf"     -> Amber Gold)
- *   - cockpit/hub   (data-app="hub"      -> Soft Indigo)
+ * PersonalEcosystem Design System — Stripe × Revolut Unified Tokens (v3.0)
+ * Shared visual grammar across:
+ *   - kalorie-pwa    (data-app="kalorie" -> Teal)
+ *   - forma-pwa      (data-app="forma"   -> Stripe Blue)
+ *   - sejf-finansowy (data-app="sejf"    -> Blurple)
+ *   - cockpit/hub    (data-app="hub"     -> Indigo)
  * ============================================================================ */
 
 :root,
 [data-theme="light"] {
   color-scheme: light;
-  --eco-bg: #F3F5F8;
+  --eco-bg: #F6F9FC;
   --eco-surface: #FFFFFF;
-  --eco-surface-elevated: #F8FAFC;
-  --eco-surface-interactive: #E8ECF1;
-  --eco-glass: rgba(243, 245, 248, 0.88);
+  --eco-surface-elevated: #F1F5FA;
+  --eco-surface-interactive: #EEF2F7;
+  --eco-glass: rgba(255, 255, 255, 0.90);
 
-  --eco-border: rgba(15, 23, 42, 0.07);
-  --eco-border-strong: rgba(15, 23, 42, 0.13);
+  --eco-border: rgba(10, 37, 64, 0.08);
+  --eco-border-strong: rgba(10, 37, 64, 0.14);
 
-  --eco-text: #0F172A;
-  --eco-text-secondary: #475569;
-  --eco-text-muted: #64748B;
+  --eco-text: #0A2540;
+  --eco-text-secondary: #425466;
+  --eco-text-muted: #5E6C80;
 
-  --eco-accent: #047857;
-  --eco-accent-soft: rgba(4, 120, 87, 0.12);
-  --eco-accent-border: rgba(4, 120, 87, 0.28);
-  --eco-accent-ink: #ffffff;
+  --eco-accent: #008A75;
+  --eco-accent-soft: #E5F6F3;
+  --eco-accent-border: rgba(0, 138, 117, 0.28);
+  --eco-accent-ink: #FFFFFF;
 
-  --eco-ok: #10b981;
-  --eco-warn: #d97706;
-  --eco-danger: #ef4444;
-  --eco-info: #0284c7;
+  --eco-ok: #00875A;
+  --eco-teal: #008A75;
+  --eco-warn: #A16207;
+  --eco-danger: #C91A3C;
+  --eco-info: #0066CC;
 
   --eco-r-sm: 12px;
-  --eco-r-md: 16px;
+  --eco-r-md: 18px;
   --eco-r-lg: 22px;
   --eco-r-sheet: 26px;
   --eco-r-pill: 9999px;
 
-  --eco-shadow-nav: 0 12px 32px -4px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.05);
-  --eco-shadow-card: 0 2px 8px rgba(15, 23, 42, 0.03), 0 10px 28px rgba(15, 23, 42, 0.035);
+  --eco-shadow-nav: 0 12px 30px -6px rgba(10, 37, 64, 0.18), 0 2px 6px rgba(10, 37, 64, 0.06);
+  --eco-shadow-card: 0 1px 3px rgba(10, 37, 64, 0.04), 0 10px 24px -10px rgba(10, 37, 64, 0.09);
 
   --eco-safe-top: env(safe-area-inset-top, 0px);
   --eco-safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -52,87 +52,46 @@
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --eco-bg: #0a0c10;
-  --eco-surface: #12151c;
-  --eco-surface-elevated: #191d26;
-  --eco-surface-interactive: #212632;
-  --eco-glass: rgba(13, 16, 22, 0.86);
+  --eco-bg: #071321;
+  --eco-surface: #0E1F33;
+  --eco-surface-elevated: #12263D;
+  --eco-surface-interactive: #162B45;
+  --eco-glass: rgba(14, 31, 51, 0.92);
 
-  --eco-border: rgba(255, 255, 255, 0.08);
-  --eco-border-strong: rgba(255, 255, 255, 0.14);
+  --eco-border: rgba(182, 197, 212, 0.14);
+  --eco-border-strong: rgba(182, 197, 212, 0.24);
 
-  --eco-text: #f4f5f7;
-  --eco-text-secondary: #98a2b3;
-  --eco-text-muted: #6c7688;
+  --eco-text: #F6F9FC;
+  --eco-text-secondary: #B6C5D4;
+  --eco-text-muted: #8AA0B7;
 
-  --eco-accent: #34d399;
-  --eco-accent-soft: rgba(52, 211, 153, 0.16);
-  --eco-accent-border: rgba(52, 211, 153, 0.34);
-  --eco-accent-ink: #052e16;
+  --eco-accent: #2CE2C8;
+  --eco-accent-soft: rgba(0, 212, 182, 0.16);
+  --eco-accent-border: rgba(44, 226, 200, 0.34);
+  --eco-accent-ink: #071321;
 
-  --eco-ok: #34d399;
-  --eco-warn: #f59e0b;
-  --eco-danger: #f87171;
-  --eco-info: #38bdf8;
+  --eco-ok: #2CD99B;
+  --eco-teal: #2CE2C8;
+  --eco-warn: #F5C451;
+  --eco-danger: #FF6B86;
+  --eco-info: #58ABFF;
 
-  --eco-shadow-nav: 0 12px 32px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.07);
-  --eco-shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03) inset;
+  --eco-shadow-nav: 0 14px 36px rgba(0, 0, 0, 0.55);
+  --eco-shadow-card: 0 2px 10px rgba(0, 0, 0, 0.28);
 }
 
 [data-app="kalorie"] {
-  --eco-accent: #047857;
-  --eco-accent-soft: rgba(4, 120, 87, 0.12);
-  --eco-accent-border: rgba(4, 120, 87, 0.28);
-  --eco-accent-ink: #ffffff;
+  --eco-accent: #008A75;
+  --eco-accent-soft: #E5F6F3;
+  --eco-accent-border: rgba(0, 138, 117, 0.28);
+  --eco-accent-ink: #FFFFFF;
 }
 [data-theme="dark"][data-app="kalorie"],
 [data-theme="dark"] [data-app="kalorie"] {
-  --eco-accent: #34d399;
-  --eco-accent-soft: rgba(52, 211, 153, 0.16);
-  --eco-accent-border: rgba(52, 211, 153, 0.34);
-  --eco-accent-ink: #052e16;
-}
-
-[data-app="forma"] {
-  --eco-accent: #0284c7;
-  --eco-accent-soft: rgba(2, 132, 199, 0.12);
-  --eco-accent-border: rgba(2, 132, 199, 0.28);
-  --eco-accent-ink: #ffffff;
-}
-[data-theme="dark"][data-app="forma"],
-[data-theme="dark"] [data-app="forma"] {
-  --eco-accent: #38bdf8;
-  --eco-accent-soft: rgba(56, 189, 248, 0.16);
-  --eco-accent-border: rgba(56, 189, 248, 0.34);
-  --eco-accent-ink: #082f49;
-}
-
-[data-app="sejf"] {
-  --eco-accent: #d97706;
-  --eco-accent-soft: rgba(217, 119, 6, 0.12);
-  --eco-accent-border: rgba(217, 119, 6, 0.28);
-  --eco-accent-ink: #ffffff;
-}
-[data-theme="dark"][data-app="sejf"],
-[data-theme="dark"] [data-app="sejf"] {
-  --eco-accent: #f59e0b;
-  --eco-accent-soft: rgba(245, 158, 11, 0.16);
-  --eco-accent-border: rgba(245, 158, 11, 0.34);
-  --eco-accent-ink: #451a03;
-}
-
-[data-app="hub"] {
-  --eco-accent: #4f46e5;
-  --eco-accent-soft: rgba(79, 70, 229, 0.11);
-  --eco-accent-border: rgba(79, 70, 229, 0.26);
-  --eco-accent-ink: #ffffff;
-}
-[data-theme="dark"][data-app="hub"],
-[data-theme="dark"] [data-app="hub"] {
-  --eco-accent: #818cf8;
-  --eco-accent-soft: rgba(129, 140, 248, 0.16);
-  --eco-accent-border: rgba(129, 140, 248, 0.34);
-  --eco-accent-ink: #1e1b4b;
+  --eco-accent: #2CE2C8;
+  --eco-accent-soft: rgba(0, 212, 182, 0.16);
+  --eco-accent-border: rgba(44, 226, 200, 0.34);
+  --eco-accent-ink: #071321;
 }
 
 .eco-waffle-grid {
