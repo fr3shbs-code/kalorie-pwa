@@ -1,7 +1,11 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { App } from './App';
+import './styles/ecosystem-tokens.css';
 import './styles/app.css';
+import { initEcosystemTheme } from './ui/EcoAppSwitcher';
+
+initEcosystemTheme('kalorie');
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {

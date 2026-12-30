@@ -11,9 +11,6 @@ import type {
 } from './contracts/types';
 import {
   calculateCookedNutrition,
-  DONENESS_LABELS_PL,
-  FAT_LABELS_PL,
-  METHOD_LABELS_PL,
   scaleProduct,
   toNutrientTotals,
   type CulinaryReference,
@@ -25,17 +22,18 @@ import {
   personalBoostMap,
 } from './engines/habits/habits';
 import { isMultiIngredientDescription } from './engines/nlp/mealParser';
-import { parsePolishNaturalLanguage, type ParsedNLEntry } from './engines/nlp/parser';
-import type { SearchResult } from './engines/search/search';
+import type { ParsedNLEntry } from './engines/nlp/parser';
+import { useSearch } from './hooks/useSearch';
 import { applyProductOverride } from './storage/catalogRepo';
 import { DEFAULT_APP_SETTINGS, DEFAULT_USER_PROFILE, nowDateAndTime } from './storage/diaryRepo';
 import type { AuthState } from './sync/gisAuth';
 import type { SyncStatus } from './sync/syncEngine';
 import { BarcodeModal } from './ui/BarcodeModal';
-import { BarcodeIcon, CloseIcon, PlusIcon } from './ui/Icons';
+import { BottomBar, QuickAddMenuSheet } from './ui/BottomBar';
 import { MacroHeader } from './ui/MacroHeader';
 import { MealDescriptionSheet } from './ui/MealDescriptionSheet';
 import { ProductLogSheet } from './ui/ProductLogSheet';
+import { SearchOverlay } from './ui/SearchOverlay';
 import {
   CompositeMealSheet,
   CustomProductSheet,
@@ -43,6 +41,7 @@ import {
   SettingsSheet,
   TrendsSheet,
 } from './ui/SecondarySheets';
+import { SuggestionsStrip } from './ui/SuggestionsStrip';
 import { TimelineList } from './ui/TimelineList';
 
 function shiftIsoDate(iso: string, deltaDays: number): string {
@@ -72,15 +71,6 @@ export const App: React.FC = () => {
 
   // Non-destructive SW update banner
   const [swUpdateReg, setSwUpdateReg] = useState<ServiceWorkerRegistration | null>(null);
-
-  // Search & Natural Language bar state
-  const [query, setQuery] = useState('');
-  const [searchFocused, setSearchFocused] = useState(false);
-  const [searchHits, setSearchHits] = useState<SearchResult[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [parsedNl, setParsedNl] = useState<ParsedNLEntry | null>(null);
-  const searchInputRef = useRef<HTMLInputElement | null>(null);
-  const searchReqRef = useRef(0);
 
   // Active modals / sheets
   const [selectedProduct, setSelectedProduct] = useState<{
@@ -258,48 +248,17 @@ export const App: React.FC = () => {
     [allEntries, justLoggedProductId, clockMs],
   );
 
-  // Debounced sharded fuzzy search + Polish NL parsing (loads <= 3 shards per query!)
-  useEffect(() => {
-    const q = query.trim();
-    if (q.length < 2) {
-      searchReqRef.current++;
-      setSearchHits([]);
-      setParsedNl(null);
-      setSearching(false);
-      return;
-    }
-    const nl = parsePolishNaturalLanguage(q);
-    const hasNlAttrs =
-      nl.weightG !== undefined ||
-      nl.portionMultiplier !== undefined ||
-      nl.method !== 'none' ||
-      nl.fatType !== 'none' ||
-      nl.breaded ||
-      !!nl.storeHint;
-    setParsedNl(hasNlAttrs ? nl : null);
-
-    const reqId = ++searchReqRef.current;
-    const timer = setTimeout(async () => {
-      setSearching(true);
-      try {
-        const searchTerm = nl.normalizedQuery || q;
-        const res = await catalog.search(searchTerm, {
-          limit: 20,
-          storeHint: nl.storeHint,
-          preferCookable: nl.method !== 'none',
-          personalBoost,
-        });
-        if (searchReqRef.current === reqId) setSearchHits(res.results);
-      } catch {
-        if (searchReqRef.current === reqId) setSearchHits([]);
-      } finally {
-        if (searchReqRef.current === reqId) setSearching(false);
-      }
-    }, 180);
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [query, catalog, personalBoost]);
+  // Debounced sharded fuzzy search + Polish NL parsing
+  const {
+    query,
+    setQuery,
+    searchFocused,
+    setSearchFocused,
+    searchHits,
+    searching,
+    parsedNl,
+    searchInputRef,
+  } = useSearch(catalog, personalBoost);
 
   const openProductSheet = async (
     productId: string,
@@ -679,92 +638,21 @@ export const App: React.FC = () => {
       />
 
       <main className="main-content">
-        {/* 1-tap Co-occurrence suggestions (15-min window) */}
-        {coOccurrenceSuggestions.length > 0 && (
-          <section className="suggestions-block" data-testid="cooccurrence-strip">
-            <div className="suggestions-label">Często łączysz razem (1-tap)</div>
-            <div className="suggestions-scroll">
-              {coOccurrenceSuggestions.map((rule) => (
-                <button
-                  key={rule.consequent}
-                  type="button"
-                  className="suggestion-chip cooccurrence"
-                  onClick={() =>
-                    void handleOneTapSuggestion(
-                      rule.consequent,
-                      rule.preferredGrams,
-                      rule.preferredCooking as ChronologicalLogEntry['cooking'],
-                      'cooccurrence',
-                    )
-                  }
-                >
-                  <span className="suggestion-title">+ {rule.consequentName}</span>
-                  <span className="suggestion-sub">{Math.round(rule.preferredGrams)}g · {Math.round(rule.confidence * 100)}% par</span>
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* 1-tap Temporal Habit + IntegrationInbox ("W lodówce") suggestions */}
-        {(temporalSuggestions.length > 0 || inboxItems.length > 0) && (
-          <section className="suggestions-block" data-testid="habit-strip">
-            <div className="suggestions-label">Podpowiedzi (1-tap)</div>
-            <div className="suggestions-scroll">
-              {temporalSuggestions.map((s) => (
-                <button
-                  key={s.product_id}
-                  type="button"
-                  className="suggestion-chip"
-                  onClick={() =>
-                    void handleOneTapSuggestion(
-                      s.product_id,
-                      s.preferredGrams,
-                      s.preferredCooking as ChronologicalLogEntry['cooking'],
-                      'habit',
-                      s.preferredPortionLabel,
-                    )
-                  }
-                >
-                  <span className="suggestion-title">{s.name}</span>
-                  <span className="suggestion-sub">
-                    {s.preferredPortionLabel ?? `${Math.round(s.preferredGrams)}g`} · zwykle ok. {s.typicalTime}
-                  </span>
-                </button>
-              ))}
-              {inboxItems.slice(0, 5).map((item) => (
-                <div key={item.purchase_item_id} className="fridge-chip-wrap">
-                  <button
-                    type="button"
-                    className="suggestion-chip fridge"
-                    onClick={() => {
-                      if (item.product_id) {
-                        void openProductSheet(item.product_id, undefined, 'fridge', null, item.purchase_item_id);
-                      } else {
-                        setQuery(`${item.name} ${item.store}`);
-                        setSearchFocused(true);
-                      }
-                    }}
-                  >
-                    <span className="suggestion-title">W lodówce: {item.name}</span>
-                    <span className="suggestion-sub">
-                      {item.store}
-                      {item.price_pln ? ` · ${item.price_pln.toFixed(2)} zł` : ''}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className="fridge-dismiss-btn"
-                    aria-label={`Usuń ${item.name} z lodówki`}
-                    onClick={() => void handleDismissFridgeItem(item.purchase_item_id)}
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
+        <SuggestionsStrip
+          coOccurrenceSuggestions={coOccurrenceSuggestions}
+          temporalSuggestions={temporalSuggestions}
+          inboxItems={inboxItems}
+          onOneTapSuggestion={(id, g, c, s, pl) => void handleOneTapSuggestion(id, g, c, s, pl)}
+          onOpenFridgeItem={(item) => {
+            if (item.product_id) {
+              void openProductSheet(item.product_id, undefined, 'fridge', null, item.purchase_item_id);
+            } else {
+              setQuery(`${item.name} ${item.store}`);
+              setSearchFocused(true);
+            }
+          }}
+          onDismissFridgeItem={(id) => void handleDismissFridgeItem(id)}
+        />
 
         <TimelineList
           entries={dayEntries}
@@ -776,275 +664,85 @@ export const App: React.FC = () => {
         />
       </main>
 
-      {/* Live Sharded Search + Polish NL Results Overlay */}
       {showOverlay && (
-        <div className="search-overlay" data-testid="search-overlay">
-          {parsedNl && (
-            <div className="nl-banner" data-testid="nl-banner">
-              <strong>Rozpoznano:</strong>
-              {parsedNl.weightG && <span>{parsedNl.weightG}{parsedNl.unit ?? 'g'}</span>}
-              {parsedNl.weightMode && <span>({parsedNl.weightMode === 'cooked' ? 'po obróbce' : 'surowe'})</span>}
-              {parsedNl.method !== 'none' && <span>{METHOD_LABELS_PL[parsedNl.method]}</span>}
-              {parsedNl.fatType !== 'none' && <span>{FAT_LABELS_PL[parsedNl.fatType]}</span>}
-              {parsedNl.doneness && <span>{DONENESS_LABELS_PL[parsedNl.doneness]}</span>}
-              {parsedNl.breaded && <span>panierka</span>}
-              {parsedNl.storeHint && <span className="badge store">{parsedNl.storeHint}</span>}
-            </div>
-          )}
-
-          {/* Smart 1-tap Meal Description Analyzer (highlighted automatically for multi-ingredient sentences!) */}
-          {isMultiIngredientDescription(query) ? (
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              style={{ width: '100%', marginBottom: 8, justifyContent: 'flex-start', textAlign: 'left', padding: '8px 12px', height: 'auto', minHeight: 44 }}
-              data-testid="btn-open-meal-desc-from-search"
-              onClick={() => {
-                const typed = query.trim();
-                setSearchFocused(false);
-                setMealDescModal({ initialText: typed });
-              }}
-            >
-              Rozbij posiłek na składniki i policz makro: „{query.trim()}”
-            </button>
-          ) : (
-            <div className="grid-2" style={{ marginBottom: 8, gap: 6 }}>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                style={{ width: '100%', fontSize: 12 }}
-                data-testid="btn-open-meal-desc-from-search"
-                onClick={() => {
-                  const typed = query.trim();
-                  setSearchFocused(false);
-                  setMealDescModal({ initialText: typed });
-                }}
-              >
-                Opisz posiłek (składniki)
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                style={{ width: '100%', fontSize: 12 }}
-                data-testid="btn-add-custom-from-search"
-                onClick={() => {
-                  const typed = query.trim();
-                  setSearchFocused(false);
-                  setCustomModal({ name: typed });
-                }}
-              >
-                + Własne (ręcznie)
-              </button>
-            </div>
-          )}
-
-          {isMultiIngredientDescription(query) && (
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              style={{ width: '100%', marginBottom: 8, justifyContent: 'flex-start' }}
-              data-testid="btn-add-custom-from-search"
-              onClick={() => {
-                const typed = query.trim();
-                setSearchFocused(false);
-                setCustomModal({ name: typed });
-              }}
-            >
-              + Lub wpisz ręcznie własne makro{query.trim() ? `: „${query.trim()}”` : ''}
-            </button>
-          )}
-
-          {query.trim().length > 0 && query.trim().length < 2 && (
-            <p style={{ color: 'var(--text-dim)', fontSize: 13, margin: '4px 0' }}>Wpisz jeszcze przynajmniej jedną literę...</p>
-          )}
-
-          {!searching && query.trim().length >= 2 && searchHits.length === 0 && (
-            <div className="stat-card" style={{ gap: 6 }}>
-              <span>Brak dokładnych wyników dla „{query.trim()}” — kliknij przycisk wyżej, aby opisać i dodać własne danie.</span>
-            </div>
-          )}
-
-          <div style={{ opacity: searching ? 0.65 : 1, transition: 'opacity 0.12s ease' }}>
-            {searchHits.map(({ entry }) => (
-              <button
-                key={entry.id}
-                type="button"
-                className="result-row"
-                data-testid="search-result-row"
-                onClick={() =>
-                  void openProductSheet(
-                    entry.id,
-                    entry.d,
-                    parsedNl ? 'nl' : 'search',
-                    parsedNl,
-                  )
-                }
-              >
-                <div className="result-main">
-                  <div className="result-name">{entry.n}</div>
-                  <div className="result-sub">
-                    {entry.b && <span>{entry.b}</span>}
-                    {entry.s.map((st) => (
-                      <span key={st} className="badge store">{st}</span>
-                    ))}
-                    {entry.pw && <span>{entry.pw}g</span>}
-                  </div>
-                </div>
-                <div className="result-kcal">
-                  <strong style={{ fontSize: 14 }}>{Math.round(entry.k)} kcal</strong>
-                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                    B{Math.round(entry.p)} W{Math.round(entry.cb)} T{Math.round(entry.f)}
-                  </div>
-                </div>
-              </button>
-            ))}
-          </div>
-        </div>
+        <SearchOverlay
+          query={query}
+          parsedNl={parsedNl}
+          searching={searching}
+          searchHits={searchHits}
+          onOpenMealDesc={(initialText) => {
+            setSearchFocused(false);
+            setMealDescModal({ initialText });
+          }}
+          onOpenCustomModal={(name) => {
+            setSearchFocused(false);
+            setCustomModal({ name });
+          }}
+          onSelectHit={(id, shard) =>
+            void openProductSheet(id, shard, parsedNl ? 'nl' : 'search', parsedNl)
+          }
+        />
       )}
 
-      {/* Thumb-Zone Bottom Bar (iPhone 14 Plus 1-handed reach) */}
-      <nav className="bottom-bar" aria-label="Szybkie dodawanie" data-testid="bottom-bar">
-        <form
-          className="search-input-wrap"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const q = query.trim();
-            if (!q) return;
-            if (isMultiIngredientDescription(q)) {
-              setSearchFocused(false);
-              setMealDescModal({ initialText: q });
-            } else if (searchHits.length > 0) {
-              const top = searchHits[0].entry;
-              void openProductSheet(top.id, top.d, parsedNl ? 'nl' : 'search', parsedNl);
-            }
-          }}
-        >
-          <input
-            ref={searchInputRef}
-            className="search-input"
-            type="search"
-            enterKeyHint="search"
-            placeholder="Szukaj lub wpisz np. rostbef 250g na maśle..."
-            value={query}
-            onFocus={() => setSearchFocused(true)}
-            onChange={(e) => setQuery(e.target.value)}
-            data-testid="search-input"
-          />
-          {showOverlay && (
-            <button
-              type="button"
-              className="search-clear-btn"
-              aria-label="Wyczyść wyszukiwanie"
-              onClick={() => {
-                setQuery('');
-                setSearchFocused(false);
-                searchInputRef.current?.blur();
-              }}
-            >
-              <CloseIcon size={16} />
-            </button>
-          )}
-        </form>
-
-        <button
-          type="button"
-          className="thumb-btn"
-          aria-label="Skanuj kod kreskowy EAN"
-          onClick={() => {
+      <BottomBar
+        query={query}
+        showOverlay={showOverlay}
+        searchInputRef={searchInputRef}
+        onQueryChange={setQuery}
+        onSearchFocus={() => setSearchFocused(true)}
+        onClearSearch={() => {
+          setQuery('');
+          setSearchFocused(false);
+          searchInputRef.current?.blur();
+        }}
+        onSubmitSearch={() => {
+          const q = query.trim();
+          if (!q) return;
+          if (isMultiIngredientDescription(q)) {
             setSearchFocused(false);
-            setShowBarcode(true);
-          }}
-          data-testid="btn-barcode"
-        >
-          <BarcodeIcon />
-        </button>
+            setMealDescModal({ initialText: q });
+          } else if (searchHits.length > 0) {
+            const top = searchHits[0].entry;
+            void openProductSheet(top.id, top.d, parsedNl ? 'nl' : 'search', parsedNl);
+          }
+        }}
+        onOpenBarcode={() => {
+          setSearchFocused(false);
+          setShowBarcode(true);
+        }}
+        onOpenAddMenu={() => {
+          setSearchFocused(false);
+          setShowAddMenu(true);
+        }}
+      />
 
-        <button
-          type="button"
-          className="thumb-btn primary"
-          aria-label="Dodaj produkt lub posiłek"
-          onClick={() => {
-            setSearchFocused(false);
-            setShowAddMenu(true);
-          }}
-          data-testid="btn-add-menu"
-        >
-          <PlusIcon />
-        </button>
-      </nav>
-
-      {/* Quick "+" Menu Sheet */}
       {showAddMenu && (
-        <div className="sheet-backdrop" onClick={() => setShowAddMenu(false)}>
-          <div className="sheet" onClick={(e) => e.stopPropagation()}>
-            <div className="sheet-header">
-              <h2 className="sheet-title">Szybkie akcje</h2>
-              <button type="button" className="icon-btn icon-btn-sheet" aria-label="Zamknij" onClick={() => setShowAddMenu(false)}>
-                <CloseIcon />
-              </button>
-            </div>
-            <div className="sheet-body">
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => {
-                  setShowAddMenu(false);
-                  setMealDescModal({ initialText: query.trim() });
-                }}
-                data-testid="menu-describe-meal"
-              >
-                Opisz posiłek (np. kanapka z szynką i masłem)
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => {
-                  setShowAddMenu(false);
-                  setCustomModal({ name: query.trim() });
-                }}
-                data-testid="menu-custom-product"
-              >
-                + Własne danie / produkt (wpisz makro ręcznie)
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => {
-                  setShowAddMenu(false);
-                  setShowComposite(true);
-                }}
-                data-testid="menu-composite-meal"
-              >
-                Posiłki złożone ({compositeMeals.length})
-              </button>
-              <div className="grid-2">
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => {
-                    setShowAddMenu(false);
-                    void handleQuickWater(250);
-                  }}
-                >
-                  +250 ml wody
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => {
-                    setShowAddMenu(false);
-                    void handleQuickCaffeine(80, 'Espresso');
-                  }}
-                >
-                  +Espresso (80 mg)
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <QuickAddMenuSheet
+          compositeMealsCount={compositeMeals.length}
+          onClose={() => setShowAddMenu(false)}
+          onDescribeMeal={() => {
+            setShowAddMenu(false);
+            setMealDescModal({ initialText: query.trim() });
+          }}
+          onCustomProduct={() => {
+            setShowAddMenu(false);
+            setCustomModal({ name: query.trim() });
+          }}
+          onCompositeMeals={() => {
+            setShowAddMenu(false);
+            setShowComposite(true);
+          }}
+          onQuickWater={(ml) => {
+            setShowAddMenu(false);
+            void handleQuickWater(ml);
+          }}
+          onQuickCaffeine={(mg, label) => {
+            setShowAddMenu(false);
+            void handleQuickCaffeine(mg, label);
+          }}
+        />
       )}
 
-      {/* Product Logging & Cooking Yield Sheet */}
       {selectedProduct && (
         <ProductLogSheet
           product={selectedProduct.product}
@@ -1062,7 +760,6 @@ export const App: React.FC = () => {
         />
       )}
 
-      {/* Entry Edit Sheet */}
       {editingEntry && (
         <EntryEditSheet
           entry={editingEntry}
@@ -1073,7 +770,6 @@ export const App: React.FC = () => {
         />
       )}
 
-      {/* Barcode Scanner Modal */}
       {showBarcode && (
         <BarcodeModal
           catalog={catalog}
@@ -1094,7 +790,6 @@ export const App: React.FC = () => {
         />
       )}
 
-      {/* Custom Dish / Product Creator */}
       {customModal !== null && (
         <CustomProductSheet
           catalog={catalog}
@@ -1128,7 +823,6 @@ export const App: React.FC = () => {
         />
       )}
 
-      {/* Natural-Language Meal Description Sheet ("Opisz posiłek") */}
       {mealDescModal !== null && (
         <MealDescriptionSheet
           catalog={catalog}
@@ -1148,8 +842,6 @@ export const App: React.FC = () => {
               compositeId = savedMeal.meal_id;
               await sync.enqueueMutation('composite_meals');
             }
-            // Only use ingredient's product_id when there is exactly 1 ingredient —
-            // multi-ingredient meals must never corrupt ingredient[0]'s habit preference!
             const entryPid =
               compositeId ??
               (ingredients.length === 1 ? ingredients[0].product_id : `meal_desc_${Date.now()}`);
@@ -1180,7 +872,6 @@ export const App: React.FC = () => {
         />
       )}
 
-      {/* Composite Meals Sheet */}
       {showComposite && (
         <CompositeMealSheet
           catalog={catalog}
@@ -1222,10 +913,8 @@ export const App: React.FC = () => {
         />
       )}
 
-      {/* Trends & Habits Sheet */}
       {showTrends && <TrendsSheet profile={consumptionProfile} onClose={() => setShowTrends(false)} />}
 
-      {/* Settings & Google Drive GIS Sheet */}
       {showSettings && (
         <SettingsSheet
           authState={authState}
@@ -1267,7 +956,6 @@ export const App: React.FC = () => {
         />
       )}
 
-      {/* Undo Toast Stack for Swipe Delete */}
       {undoToasts.length > 0 && (
         <div className="toast-stack" role="status" data-testid="undo-toast">
           {undoToasts.map((entry) => (
