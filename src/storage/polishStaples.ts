@@ -331,6 +331,12 @@ const SEEDS: StapleSeed[] = [
     portions: [{ label: '1 bułka (70g)', grams: 70, isDefault: true }],
   },
   {
+    id: 'pl_bulka_wieloziarnista', name: 'Bułka wieloziarnista', aliases: ['bułka wieloziarnista', 'bulka wieloziarnista', 'wieloziarnista', 'bułka z ziarnami', 'bulka z ziarnami', 'bułka pełnoziarnista', 'bulka pelnoziarnista'],
+    category: 'bakery', kcal: 268, p: 9.5, c: 46.5, sug: 2.3, fib: 5.8, f: 4.8, sat: 0.7, salt: 1.18,
+    micros: { magnesium_mg: 62, phosphorus_mg: 175, iron_mg: 2.5, potassium_mg: 225, zinc_mg: 1.5, vitamin_b1_mg: 0.24, sodium_mg: 472, water_g: 31.5 },
+    portions: [{ label: '1 bułka (70g)', grams: 70, isDefault: true }, { label: '1/2 bułki (35g)', grams: 35 }, { label: '100g', grams: 100 }],
+  },
+  {
     id: 'pl_tofu', name: 'Tofu naturalne', aliases: ['tofu'],
     category: 'legumes_nuts', cooking_category: 'veg_firm', kcal: 144, p: 15.8, c: 2.8, sug: 0.6, fib: 2.3, f: 8.7, sat: 1.3, salt: 0.03,
     micros: { calcium_mg: 350, iron_mg: 2.66, magnesium_mg: 58, phosphorus_mg: 190, potassium_mg: 237, zinc_mg: 1.57, selenium_ug: 17.4, copper_mg: 0.378, sodium_mg: 14, water_g: 70.0 },

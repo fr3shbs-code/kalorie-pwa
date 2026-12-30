@@ -75,6 +75,10 @@ const POLISH_LEMMA_PHRASES: [RegExp, string][] = [
   [/\bszynk[aieąęo]\s+drobiow\w*\b/g, 'szynka drobiowa'],
   [/\bbulk[aieąęi]\s+poznansk\w*\b/g, 'bułka poznańska'],
   [/\bbulek\s+poznansk\w*\b/g, 'bułka poznańska'],
+  [/\bbulk[aieąęi]\s+wieloziarnist\w*\b/g, 'bułka wieloziarnista'],
+  [/\bbulek\s+wieloziarnist\w*\b/g, 'bułka wieloziarnista'],
+  [/\bbulk[aieąęi]\s+pelnoziarnist\w*\b/g, 'bułka wieloziarnista'],
+  [/\bbulk[aieąęi]\s+z\s+ziarn\w*\b/g, 'bułka wieloziarnista'],
   [/\bchleb[aemu]*\s+tostow\w*\b/g, 'chleb tostowy'],
   [/\bser[aemou]*\s+zolt\w*\b/g, 'ser żółty'],
   [/\bserk[aieuo]*\s+smietankow\w*\b/g, 'serek śmietankowy'],
@@ -152,7 +156,7 @@ const POLISH_WORD_LEMMAS: Record<string, string> = {
 const UNIT_PATTERNS: { key: string; labelPl: (qty: number) => string; re: RegExp }[] = [
   { key: 'g', labelPl: (q) => `${Math.round(q)}g`, re: /^(?:g|gr|gram|gramy|gramow|gramami)$/ },
   { key: 'ml', labelPl: (q) => `${Math.round(q)}ml`, re: /^(?:ml|mililitr|mililitry|mililitrow)$/ },
-  { key: 'plaster', labelPl: (q) => (q === 1 ? '1 plaster' : `${q} plastry`), re: /^(?:plaster|plastry|plastrow|plastrami|plasterek|plasterki|plasterkow|plasterkiem|plasterkami)$/ },
+  { key: 'plaster', labelPl: (q) => (q === 1 ? '1 plaster' : `${q} plastry`), re: /^(?:plaster|plastrem|plastry|plastrow|plastrami|plastrze|plasterek|plasterka|plasterki|plasterkow|plasterkiem|plasterkami)$/ },
   { key: 'kostka', labelPl: (q) => (q === 1 ? '1 kostka' : `${q} kostki`), re: /^(?:kostka|kostki|kostke|kostek|kostka)$/ },
   { key: 'porcja', labelPl: (q) => (q === 1 ? '1 porcja' : `${q} porcje`), re: /^(?:porcja|porcje|porcji)$/ },
   { key: 'kawalek', labelPl: (q) => (q === 1 ? 'kawałek' : `${q} kawałki`), re: /^(?:kawalek|kawalkiem|kawalki|kawalkow|kawalkami|odrobina|odrobine|odrobinka|troche|troszke|cienko)$/ },
@@ -261,9 +265,11 @@ export function inferGramsForIngredient(unit: string, quantity: number, searchQu
   if (/\b(?:cebul)/.test(f) && /\b(?:jajecznic|omlet)/.test(contextFolded)) {
     return Math.round(quantity * 40);
   }
+  if (unit === 'szt' && /\b(?:wieloziarnist|pelnoziarnist)/.test(f)) return Math.round(quantity * 70);
   if (/\b(?:poznansk)/.test(f)) return Math.round(quantity * 75);
   if (/\b(?:kajzerk)/.test(f)) return Math.round(quantity * 55);
   if (/\b(?:grahamk)/.test(f)) return Math.round(quantity * 70);
+  if (/\b(?:wieloziarnist|pelnoziarnist)/.test(f)) return Math.round(quantity * 70);
   if (/\b(?:tost)/.test(f)) return Math.round(quantity * 56);
   if (/\b(?:bulk)/.test(f)) return Math.round(quantity * 65);
   if (/\b(?:chleb)/.test(f)) return Math.round(quantity * 35);
@@ -299,9 +305,20 @@ export function inferGramsForIngredient(unit: string, quantity: number, searchQu
   return Math.round(quantity * 100);
 }
 
+function detectSizeModifier(raw: string): { multiplier: number; label?: string } {
+  const f = foldPolish(raw);
+  if (/\b(?:duzy|duza|duze|duzym|duzego|duzej|duzych|duzymi|gruby|gruba|grube|grubym|grubego|grubej|grubych|wielki|wielka|wielkie|wielkim|wielkiego|spory|spora|spore|sporym)\b/.test(f)) {
+    return { multiplier: 1.4, label: 'duży' };
+  }
+  if (/\b(?:maly|mala|male|malym|malego|malej|malych|malymi|malutki|malutka|malutkim|cienki|cienka|cienkie|cienkim|cienkiego|cienkich|drobny|drobna|drobne|drobnym)\b/.test(f)) {
+    return { multiplier: 0.7, label: 'mały' };
+  }
+  return { multiplier: 1 };
+}
+
 function lemmatizePolishPhrase(raw: string): string {
   let f = foldPolish(raw)
-    .replace(/\b(?:na|z|ze|do|tego|od|dla|troche|troszke|warstwa|warstwe|cienkim|grubym|grubo|cienko|smarowana|posmarowana|swiezy|swieza|swieze|swiezej|swiezym|duzy|duza|maly|mala|sredni|srednia)\b/g, ' ')
+    .replace(/\b(?:na|z|ze|do|tego|od|dla|troche|troszke|warstwa|warstwe|cienkim|cienka|cienkie|cienki|cienkiego|cienkich|grubym|gruba|grube|gruby|grubego|grubych|grubo|cienko|smarowana|posmarowana|swiezy|swieza|swieze|swiezej|swiezym|duzy|duza|duze|duzym|duzego|duzej|duzych|duzymi|wielki|wielka|wielkie|wielkim|wielkiego|spory|spora|spore|sporym|maly|mala|male|malym|malego|malej|malych|malymi|malutki|malutka|malutkim|sredni|srednia|srednie|srednim|sredniego|sredniej|srednich|drobny|drobna|drobne|drobnym)\b/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 
@@ -412,12 +429,16 @@ function parseIngredientFragment(fragment: string, contextFolded: string): Parse
   const searchQuery = lemmatizePolishPhrase(foodRaw);
   if (!searchQuery || searchQuery.length < 2) return null;
 
-  const inferredGrams = inferGramsForIngredient(unit, quantity, searchQuery, contextFolded);
-  const portionLabel = unitObj
-    ? unit === 'g' || unit === 'ml'
+  const sizeMod = unit === 'g' || unit === 'ml' ? { multiplier: 1 } : detectSizeModifier(fragment);
+  const baseGrams = inferGramsForIngredient(unit, quantity, searchQuery, contextFolded);
+  const inferredGrams = Math.max(1, Math.round(baseGrams * sizeMod.multiplier));
+  const unitLabel = unitObj ? unitObj.labelPl(quantity) : (quantity === 1 ? '1 porcja' : `${quantity}×`);
+  const portionLabel =
+    unit === 'g' || unit === 'ml'
       ? `${inferredGrams}${unit}`
-      : `${unitObj.labelPl(quantity)} (${inferredGrams}g)`
-    : `${quantity === 1 ? '1 porcja' : `${quantity}×`} (${inferredGrams}g)`;
+      : sizeMod.label
+        ? `${unitLabel}, ${sizeMod.label} (${inferredGrams}g)`
+        : `${unitLabel} (${inferredGrams}g)`;
 
   return {
     rawFragment: cleaned,
@@ -487,7 +508,10 @@ export function parsePolishMealDescription(input: string): ParsedMealDescription
         wrapperKey = candidateWord;
         body = withMatch[2].trim();
       } else {
-        mealName = headRaw.charAt(0).toUpperCase() + headRaw.slice(1);
+        const isShortPair = originalText.length <= 48 && !/[,+]|\s+(?:i|oraz|plus)\s+/i.test(originalText);
+        mealName = isShortPair
+          ? originalText.charAt(0).toUpperCase() + originalText.slice(1)
+          : headRaw.charAt(0).toUpperCase() + headRaw.slice(1);
         body = `${headRaw}, ${withMatch[2].trim()}`;
       }
     } else {

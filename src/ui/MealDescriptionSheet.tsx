@@ -125,7 +125,21 @@ export const MealDescriptionSheet: React.FC<{
         const misses: string[] = [];
 
         for (const item of parsed.ingredients) {
-          const searchRes = await catalog.search(item.searchQuery, { limit: 6 });
+          let searchRes = await catalog.search(item.searchQuery, { limit: 6 });
+          let matchedNote = item.autoAddedNote;
+
+          // Fallback: if a multi-word phrase (e.g. "bułka ziarnista") misses exact, try the first core word
+          if (searchRes.results.length === 0) {
+            const coreWords = item.searchQuery.split(/\s+/).filter((w) => w.length >= 3);
+            if (coreWords.length > 1) {
+              const fallbackRes = await catalog.search(coreWords[0], { limit: 6 });
+              if (fallbackRes.results.length > 0) {
+                searchRes = fallbackRes;
+                matchedNote = matchedNote ?? `Dopasowano zbliżony produkt dla „${item.rawFragment}”`;
+              }
+            }
+          }
+
           const top =
             (!searchRes.storeHint && searchRes.results.find((r) => r.entry.d === '__staple__')) ||
             searchRes.results[0];
@@ -139,7 +153,7 @@ export const MealDescriptionSheet: React.FC<{
                 grams: item.inferredGrams,
                 gramsStr: String(item.inferredGrams),
                 portionLabel: item.portionLabel,
-                autoAddedNote: item.autoAddedNote,
+                autoAddedNote: matchedNote,
               });
               continue;
             }
@@ -353,7 +367,7 @@ export const MealDescriptionSheet: React.FC<{
           </button>
         </div>
 
-        <div className="sheet-body">
+        <div className="sheet-body" style={{ paddingBottom: 24 }}>
           {activeDate !== today && (
             <div className="date-warning-banner" data-testid="meal-non-today-banner">
               <span>Dodajesz posiłek do dnia: {formatShortDatePl(activeDate)}</span>
@@ -678,15 +692,25 @@ export const MealDescriptionSheet: React.FC<{
           <button
             type="button"
             className="btn btn-primary"
-            disabled={!rows.length || totalWeightG <= 0 || saving}
-            onClick={() => void handleConfirm()}
+            disabled={rows.length ? totalWeightG <= 0 || saving : analyzing || description.trim().length < 2}
+            onClick={() => {
+              if (rows.length > 0) {
+                void handleConfirm();
+              } else {
+                void analyzeText(description, false);
+              }
+            }}
             data-testid="btn-confirm-meal-desc"
           >
             {saving
               ? 'Zapisywanie...'
-              : rows.length
-                ? `Dodaj posiłek (${Math.round(combinedTotals.kcal)} kcal)`
-                : 'Wpisz opis i rozbij składniki'}
+              : analyzing
+                ? 'Analizuję składniki...'
+                : rows.length
+                  ? `Dodaj posiłek (${Math.round(combinedTotals.kcal)} kcal)`
+                  : description.trim().length >= 2
+                    ? 'Rozbij opis na składniki'
+                    : 'Wpisz opis posiłku'}
           </button>
         </div>
       </div>

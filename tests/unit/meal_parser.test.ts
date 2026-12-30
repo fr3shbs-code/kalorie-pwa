@@ -65,4 +65,16 @@ describe('Polish Multi-Ingredient Meal Description Parser', () => {
     ]);
     expect(parsed.ingredients[2].inferredGrams).toBe(44); // 2 × 22g
   });
+
+  it('parses "Bułka wieloziarnista z plastrem szynki dużym" with size multiplier', () => {
+    const parsed = parsePolishMealDescription('Bułka wieloziarnista z plastrem szynki dużym');
+    expect(parsed.mealName).toBe('Bułka wieloziarnista z plastrem szynki dużym');
+    expect(parsed.ingredients.map((i) => i.searchQuery)).toEqual([
+      'bułka wieloziarnista',
+      'szynka',
+    ]);
+    expect(parsed.ingredients[0].inferredGrams).toBe(70);
+    expect(parsed.ingredients[1].inferredGrams).toBe(28); // 20g × 1.4 (duży)
+    expect(parsed.ingredients[1].portionLabel).toContain('duży');
+  });
 });
