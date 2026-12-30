@@ -27,6 +27,7 @@ import { useSearch } from './hooks/useSearch';
 import { applyProductOverride } from './storage/catalogRepo';
 import { DEFAULT_APP_SETTINGS, DEFAULT_USER_PROFILE, nowDateAndTime } from './storage/diaryRepo';
 import type { AuthState } from './sync/gisAuth';
+import { buildKalorieSignal, saveLocalKalorieSignal } from './sync/ecosystemSignal';
 import type { SyncStatus } from './sync/syncEngine';
 import { BarcodeModal } from './ui/BarcodeModal';
 import { BottomBar, QuickAddMenuSheet } from './ui/BottomBar';
@@ -228,6 +229,15 @@ export const App: React.FC = () => {
         .sort((a, b) => a.consumedAtMs - b.consumedAtMs || a.createdAtMs - b.createdAtMs),
     [allEntries, activeDate],
   );
+
+  // Debounced local ecosystem signal snapshot (always keeps eco_signal_kalorie fresh)
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const signal = buildKalorieSignal({ date: today, allEntries, profile, nowMs: Date.now() });
+      saveLocalKalorieSignal(signal);
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [today, allEntries, profile]);
 
   // Habit engine computations (memoized on stable clockMs — zero render loops!)
   const consumptionProfile = useMemo(

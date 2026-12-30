@@ -28,6 +28,7 @@ import { getAppDB, type AppDB, type SyncOutboxItem } from '../storage/db';
 import type { CatalogRepository } from '../storage/catalogRepo';
 import type { DiaryRepository } from '../storage/diaryRepo';
 import { DriveApiClient, DriveAuthError, type EcosystemFolderIds } from './driveClient';
+import { buildKalorieSignal, publishKalorieSignal } from './ecosystemSignal';
 import type { GisAuthService } from './gisAuth';
 
 export type SyncStateKind = 'idle' | 'syncing' | 'synced' | 'offline' | 'auth_required' | 'error';
@@ -269,6 +270,9 @@ export class SyncEngine {
       // Daily backup check (at most once per calendar day) + retention pruning
       await this.maybeCreateDailyBackup(folders, now);
 
+      // Quietly publish today's ecosystem signal (non-blocking, errors swallowed)
+      void this.publishEcosystemSignal(folders.root, now);
+
       const remaining = await db.count('sync_outbox');
       if (!firstOpError) {
         await db.put('kv_meta', { key: 'last_synced_at', value: Date.now(), updatedAtMs: Date.now() });
@@ -472,6 +476,29 @@ export class SyncEngine {
     const all = await this.diary.getAllActiveEntries();
     const snap = buildHabitSnapshot(all, Date.now());
     await this.drive.upsertJsonFile(folders.calorieTracker, 'habits.json', snap);
+  }
+
+  private async publishEcosystemSignal(rootFolderId: string, nowMs: number): Promise<void> {
+    try {
+      const [allEntries, profile] = await Promise.all([
+        this.diary.getAllActiveEntries(),
+        this.diary.getProfile(),
+      ]);
+      const signal = buildKalorieSignal({
+        date: localDate(nowMs),
+        allEntries,
+        profile,
+        nowMs,
+      });
+      await publishKalorieSignal({
+        signal,
+        auth: this.auth,
+        drive: this.drive,
+        rootFolderId,
+      });
+    } catch {
+      // Never break diary sync due to background ecosystem signal publishing
+    }
   }
 
   async ingestIntegrationInbox(foldersArg?: EcosystemFolderIds): Promise<number> {
