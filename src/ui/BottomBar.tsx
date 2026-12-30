@@ -81,6 +81,8 @@ export const QuickAddMenuSheet: React.FC<{
   onDescribeMeal: () => void;
   onCustomProduct: () => void;
   onCompositeMeals: () => void;
+  onCopyYesterday?: () => void;
+  copyYesterdayLabel?: string;
   onQuickWater: (ml: number) => void;
   onQuickCaffeine: (mg: number, label: string) => void;
 }> = ({
@@ -89,6 +91,8 @@ export const QuickAddMenuSheet: React.FC<{
   onDescribeMeal,
   onCustomProduct,
   onCompositeMeals,
+  onCopyYesterday,
+  copyYesterdayLabel = 'Kopiuj wczoraj',
   onQuickWater,
   onQuickCaffeine,
 }) => (
@@ -125,6 +129,16 @@ export const QuickAddMenuSheet: React.FC<{
         >
           Posiłki złożone ({compositeMealsCount})
         </button>
+        {onCopyYesterday && (
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={onCopyYesterday}
+            data-testid="menu-copy-yesterday"
+          >
+            {copyYesterdayLabel}
+          </button>
+        )}
         <div className="grid-2">
           <button type="button" className="btn btn-secondary" onClick={() => onQuickWater(250)}>
             +250 ml wody

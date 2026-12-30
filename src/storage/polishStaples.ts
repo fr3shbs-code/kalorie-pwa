@@ -24,6 +24,7 @@ interface StapleSeed {
   sat?: number;
   salt?: number;
   micros: Micronutrients;
+  default_unit?: 'g' | 'ml';
   portions: { label: string; grams: number; isDefault?: boolean }[];
 }
 
@@ -573,7 +574,207 @@ const SEEDS: StapleSeed[] = [
     micros: { vitamin_b3_mg: 11.2, vitamin_b6_mg: 0.6, vitamin_b12_ug: 0.3, potassium_mg: 334, phosphorus_mg: 213, selenium_ug: 22.8, magnesium_mg: 28, zinc_mg: 0.8, sodium_mg: 52, water_g: 74.9 },
     portions: [{ label: '1 filet (200g)', grams: 200, isDefault: true }, { label: '150g', grams: 150 }],
   },
+
+  // Braki podstawowe z audytu QA (napoje, warzywa, zboża i kasze, mięso i ryby, nabiał i dodatki)
+  // Napoje
+  {
+    id: 'pl_woda', name: 'Woda (mineralna / niegazowana)', aliases: ['woda', 'woda mineralna', 'woda niegazowana', 'woda źródlana', 'woda zrodlana', 'kranówka', 'kranowka'],
+    category: 'beverages', default_unit: 'ml', kcal: 0, p: 0, c: 0, sug: 0, fib: 0, f: 0, sat: 0, salt: 0,
+    micros: { water_g: 100, calcium_mg: 4, magnesium_mg: 1, sodium_mg: 1 },
+    portions: [{ label: '1 szklanka (250ml)', grams: 250, isDefault: true }, { label: '1 butelka (500ml)', grams: 500 }, { label: '100ml', grams: 100 }],
+  },
+  {
+    id: 'pl_mleko_32', name: 'Mleko (krowie 3,2%)', aliases: ['mleko 3.2%', 'mleko 3,2%', 'mleko 3.2', 'mleko 3,2', 'mleko pełnotłuste', 'mleko pelnotluste'],
+    category: 'dairy', default_unit: 'ml', kcal: 61, p: 3.3, c: 4.8, sug: 4.8, fib: 0, f: 3.2, sat: 2.0, salt: 0.12,
+    micros: { calcium_mg: 118, vitamin_b12_ug: 0.45, vitamin_b2_mg: 0.18, vitamin_a_ug: 46, phosphorus_mg: 93, potassium_mg: 140, magnesium_mg: 11, sodium_mg: 45, water_g: 88.1 },
+    portions: [{ label: 'Do kawy (50ml)', grams: 50 }, { label: '1 szklanka (250ml)', grams: 250, isDefault: true }, { label: '100ml', grams: 100 }],
+  },
+  {
+    id: 'pl_mleko_15', name: 'Mleko (krowie 1,5%)', aliases: ['mleko 1.5%', 'mleko 1,5%', 'mleko 1.5', 'mleko 1,5', 'mleko półtłuste', 'mleko poltluste'],
+    category: 'dairy', default_unit: 'ml', kcal: 46, p: 3.4, c: 4.9, sug: 4.9, fib: 0, f: 1.5, sat: 0.95, salt: 0.12,
+    micros: { calcium_mg: 122, vitamin_b12_ug: 0.5, vitamin_b2_mg: 0.185, vitamin_a_ug: 30, phosphorus_mg: 95, potassium_mg: 145, magnesium_mg: 11, sodium_mg: 46, water_g: 89.6 },
+    portions: [{ label: 'Do kawy (50ml)', grams: 50 }, { label: '1 szklanka (250ml)', grams: 250, isDefault: true }, { label: '100ml', grams: 100 }],
+  },
+  {
+    id: 'pl_sok_pomaranczowy', name: 'Sok pomarańczowy 100%', aliases: ['sok pomarańczowy', 'sok pomaranczowy', 'sok z pomarańczy', 'sok z pomaranczy', 'sok 100%'],
+    category: 'beverages', default_unit: 'ml', kcal: 45, p: 0.7, c: 10.4, sug: 8.4, fib: 0.2, f: 0.2, sat: 0.0, salt: 0.0,
+    micros: { vitamin_c_mg: 50, vitamin_b9_ug: 30, vitamin_b1_mg: 0.09, potassium_mg: 200, magnesium_mg: 11, calcium_mg: 11, phosphorus_mg: 17, sodium_mg: 1, water_g: 88.3 },
+    portions: [{ label: '1 szklanka (250ml)', grams: 250, isDefault: true }, { label: '1 kartonik (200ml)', grams: 200 }, { label: '100ml', grams: 100 }],
+  },
+  {
+    id: 'pl_napoj_owsiany', name: 'Napój owsiany (niesłodzony)', aliases: ['napój owsiany', 'napoj owsiany', 'mleko owsiane', 'owsiany'],
+    category: 'beverages', default_unit: 'ml', kcal: 42, p: 0.8, c: 6.5, sug: 3.3, fib: 0.8, f: 1.3, sat: 0.2, salt: 0.1,
+    micros: { calcium_mg: 120, vitamin_d_ug: 0.75, vitamin_b12_ug: 0.38, vitamin_b2_mg: 0.21, potassium_mg: 80, sodium_mg: 40, water_g: 90.0 },
+    portions: [{ label: 'Do kawy (50ml)', grams: 50 }, { label: '1 szklanka (250ml)', grams: 250, isDefault: true }, { label: '100ml', grams: 100 }],
+  },
+
+  // Warzywa podstawowe
+  {
+    id: 'pl_ziemniaki', name: 'Ziemniaki (surowe, zwykłe)', aliases: ['ziemniak', 'ziemniaki', 'ziemniaki zwykłe', 'ziemniaki surowe', 'pyry', 'kartofle', 'kartofel'],
+    category: 'potatoes', cooking_category: 'potato', kcal: 77, p: 2.0, c: 17.5, sug: 0.8, fib: 2.2, f: 0.1, sat: 0.0, salt: 0.02,
+    micros: { potassium_mg: 421, vitamin_c_mg: 19.7, vitamin_b6_mg: 0.295, vitamin_b3_mg: 1.05, vitamin_b9_ug: 16, magnesium_mg: 23, phosphorus_mg: 57, iron_mg: 0.78, calcium_mg: 12, zinc_mg: 0.29, sodium_mg: 6, water_g: 79.3 },
+    portions: [{ label: '1 porcja (200g)', grams: 200, isDefault: true }, { label: '1 średni ziemniak (100g)', grams: 100 }, { label: '2 średnie (180g)', grams: 180 }],
+  },
+  {
+    id: 'pl_marchewka', name: 'Marchewka (surowa)', aliases: ['marchew', 'marchewka', 'marchewki'],
+    category: 'vegetables', cooking_category: 'veg_firm', kcal: 41, p: 0.9, c: 9.6, sug: 4.7, fib: 2.8, f: 0.2, sat: 0.0, salt: 0.17,
+    micros: { vitamin_a_ug: 835, vitamin_k_ug: 13.2, vitamin_c_mg: 5.9, vitamin_b6_mg: 0.138, vitamin_b9_ug: 19, potassium_mg: 320, calcium_mg: 33, magnesium_mg: 12, phosphorus_mg: 35, iron_mg: 0.3, sodium_mg: 69, water_g: 88.3 },
+    portions: [{ label: '1 średnia sztuka (80g)', grams: 80, isDefault: true }, { label: '100g', grams: 100 }, { label: '2 sztuki (160g)', grams: 160 }],
+  },
+  {
+    id: 'pl_brokul', name: 'Brokuł (surowy)', aliases: ['brokuł', 'brokul', 'brokuły', 'brokuly'],
+    category: 'vegetables', cooking_category: 'veg_firm', kcal: 34, p: 2.8, c: 6.6, sug: 1.7, fib: 2.6, f: 0.4, sat: 0.1, salt: 0.08,
+    micros: { vitamin_c_mg: 89.2, vitamin_k_ug: 101.6, vitamin_b9_ug: 63, vitamin_a_ug: 31, vitamin_b6_mg: 0.175, potassium_mg: 316, phosphorus_mg: 66, calcium_mg: 47, magnesium_mg: 21, iron_mg: 0.73, zinc_mg: 0.41, sodium_mg: 33, water_g: 89.3 },
+    portions: [{ label: '1 porcja (150g)', grams: 150, isDefault: true }, { label: '100g', grams: 100 }, { label: '1 główka (350g)', grams: 350 }],
+  },
+  {
+    id: 'pl_szpinak', name: 'Szpinak (świeży)', aliases: ['szpinak', 'szpinak świeży', 'szpinak swiezy', 'szpinak baby'],
+    category: 'vegetables', cooking_category: 'veg_leafy', kcal: 23, p: 2.9, c: 3.6, sug: 0.4, fib: 2.2, f: 0.4, sat: 0.1, salt: 0.2,
+    micros: { vitamin_k_ug: 482.9, vitamin_a_ug: 469, vitamin_b9_ug: 194, vitamin_c_mg: 28.1, vitamin_e_mg: 2.03, vitamin_b2_mg: 0.189, potassium_mg: 558, calcium_mg: 99, magnesium_mg: 79, iron_mg: 2.71, phosphorus_mg: 49, zinc_mg: 0.53, sodium_mg: 79, water_g: 91.4 },
+    portions: [{ label: '1 garść (30g)', grams: 30, isDefault: true }, { label: '100g', grams: 100 }, { label: '1 opakowanie (125g)', grams: 125 }],
+  },
+  {
+    id: 'pl_kapusta_biala', name: 'Kapusta biała (surowa)', aliases: ['kapusta biała', 'kapusta biala', 'kapusta', 'kapusta świeża', 'kapusta swieza'],
+    category: 'vegetables', cooking_category: 'veg_firm', kcal: 25, p: 1.3, c: 5.8, sug: 3.2, fib: 2.5, f: 0.1, sat: 0.0, salt: 0.05,
+    micros: { vitamin_c_mg: 36.6, vitamin_k_ug: 76, vitamin_b9_ug: 43, vitamin_b6_mg: 0.124, potassium_mg: 170, calcium_mg: 40, magnesium_mg: 12, phosphorus_mg: 26, iron_mg: 0.47, sodium_mg: 18, water_g: 92.2 },
+    portions: [{ label: '1 porcja (100g)', grams: 100, isDefault: true }, { label: '150g', grams: 150 }],
+  },
+
+  // Zboża i kasze
+  {
+    id: 'pl_kasza_gryczana', name: 'Kasza gryczana (sucha)', aliases: ['kasza gryczana', 'gryczana', 'kasza gryczana palona', 'kasza gryczana niepalona'],
+    category: 'grains_pasta', cooking_category: 'groats_buckwheat', kcal: 343, p: 13.3, c: 71.5, sug: 1.0, fib: 10.0, f: 3.4, sat: 0.7, salt: 0.0,
+    micros: { magnesium_mg: 231, phosphorus_mg: 347, potassium_mg: 460, iron_mg: 2.2, zinc_mg: 2.4, copper_mg: 1.1, vitamin_b1_mg: 0.1, vitamin_b3_mg: 7.0, vitamin_b6_mg: 0.21, vitamin_b9_ug: 30, sodium_mg: 1, water_g: 9.8 },
+    portions: [{ label: '1/2 woreczka (50g)', grams: 50 }, { label: '1 porcja sucha (80g)', grams: 80, isDefault: true }, { label: '1 woreczek (100g)', grams: 100 }],
+  },
+  {
+    id: 'pl_kasza_jaglana', name: 'Kasza jaglana (sucha)', aliases: ['kasza jaglana', 'jaglana', 'jaglanka'],
+    category: 'grains_pasta', cooking_category: 'groats_millet', kcal: 378, p: 11.0, c: 72.9, sug: 0.2, fib: 8.5, f: 4.2, sat: 0.7, salt: 0.01,
+    micros: { magnesium_mg: 114, phosphorus_mg: 285, potassium_mg: 195, iron_mg: 3.0, zinc_mg: 1.68, copper_mg: 0.75, vitamin_b1_mg: 0.42, vitamin_b3_mg: 4.7, vitamin_b6_mg: 0.38, vitamin_b9_ug: 85, sodium_mg: 5, water_g: 8.7 },
+    portions: [{ label: '1 porcja sucha (60g)', grams: 60 }, { label: '1 porcja sucha (80g)', grams: 80, isDefault: true }, { label: '100g', grams: 100 }],
+  },
+  {
+    id: 'pl_kasza_peczak', name: 'Kasza jęczmienna pęczak (sucha)', aliases: ['kasza jęczmienna', 'kasza jeczmienna', 'pęczak', 'peczak', 'kasza pęczak'],
+    category: 'grains_pasta', cooking_category: 'groats_barley', kcal: 352, p: 9.9, c: 77.7, sug: 0.8, fib: 15.6, f: 1.2, sat: 0.2, salt: 0.02,
+    micros: { magnesium_mg: 79, phosphorus_mg: 221, potassium_mg: 280, iron_mg: 2.5, zinc_mg: 2.13, selenium_ug: 37.7, vitamin_b1_mg: 0.19, vitamin_b3_mg: 4.6, vitamin_b6_mg: 0.26, vitamin_b9_ug: 23, sodium_mg: 9, water_g: 10.1 },
+    portions: [{ label: '1/2 woreczka (50g)', grams: 50 }, { label: '1 porcja sucha (80g)', grams: 80, isDefault: true }, { label: '1 woreczek (100g)', grams: 100 }],
+  },
+  {
+    id: 'pl_ryz_brazowy', name: 'Ryż brązowy (suchy)', aliases: ['ryż brązowy', 'ryz brazowy', 'ryż pełnoziarnisty'],
+    category: 'grains_pasta', cooking_category: 'rice_brown', kcal: 367, p: 7.5, c: 76.2, sug: 0.7, fib: 3.6, f: 3.2, sat: 0.6, salt: 0.01,
+    micros: { magnesium_mg: 116, phosphorus_mg: 311, potassium_mg: 250, selenium_ug: 15, iron_mg: 1.29, zinc_mg: 1.79, vitamin_b1_mg: 0.4, vitamin_b3_mg: 5.1, vitamin_b6_mg: 0.48, sodium_mg: 5, water_g: 11.4 },
+    portions: [{ label: '1/2 woreczka (50g)', grams: 50 }, { label: '1 porcja sucha (80g)', grams: 80 }, { label: '1 woreczek (100g)', grams: 100, isDefault: true }],
+  },
+  {
+    id: 'pl_maka_pszenna', name: 'Mąka pszenna typ 500 (uniwersalna)', aliases: ['mąka', 'maka', 'mąka pszenna', 'maka pszenna', 'mąka typ 500', 'mąka tortowa'],
+    category: 'grains_pasta', kcal: 348, p: 10.3, c: 72.6, sug: 0.3, fib: 2.7, f: 1.2, sat: 0.2, salt: 0.01,
+    micros: { phosphorus_mg: 108, potassium_mg: 107, magnesium_mg: 22, calcium_mg: 15, iron_mg: 1.17, zinc_mg: 0.7, selenium_ug: 33.9, vitamin_b1_mg: 0.12, vitamin_b3_mg: 1.25, vitamin_b9_ug: 26, sodium_mg: 2, water_g: 12.0 },
+    portions: [{ label: '1 łyżka (15g)', grams: 15 }, { label: '100g', grams: 100, isDefault: true }, { label: '1 szklanka (140g)', grams: 140 }],
+  },
+  {
+    id: 'pl_chleb_pszenny', name: 'Chleb pszenny / mieszany', aliases: ['chleb pszenny', 'chleb mieszany', 'chleb biały', 'chleb bialy', 'chleb baltonowski'],
+    category: 'bakery', kcal: 256, p: 7.8, c: 51.0, sug: 3.0, fib: 3.2, f: 1.7, sat: 0.4, salt: 1.2,
+    micros: { iron_mg: 1.6, calcium_mg: 38, magnesium_mg: 26, phosphorus_mg: 105, potassium_mg: 135, zinc_mg: 0.9, vitamin_b1_mg: 0.16, vitamin_b3_mg: 1.6, sodium_mg: 480, water_g: 36.0 },
+    portions: [{ label: '1 kromka (35g)', grams: 35, isDefault: true }, { label: '2 kromki (70g)', grams: 70 }, { label: '100g', grams: 100 }],
+  },
+
+  // Mięso i ryby
+  {
+    id: 'pl_losos', name: 'Łosoś świeży (filet, surowy)', aliases: ['łosoś', 'losos', 'łosoś świeży', 'losos swiezy', 'filet z łososia'],
+    category: 'fish_seafood', cooking_category: 'fish_fatty', kcal: 208, p: 20.4, c: 0, sug: 0, fib: 0, f: 13.4, sat: 3.1, salt: 0.15,
+    micros: { vitamin_d_ug: 11.1, vitamin_b12_ug: 3.2, vitamin_b6_mg: 0.65, vitamin_b3_mg: 8.6, vitamin_b5_mg: 1.6, vitamin_e_mg: 1.1, selenium_ug: 36.5, potassium_mg: 363, phosphorus_mg: 240, magnesium_mg: 27, calcium_mg: 9, iron_mg: 0.34, sodium_mg: 59, water_g: 64.9 },
+    portions: [{ label: '1 filet (150g)', grams: 150, isDefault: true }, { label: '100g', grams: 100 }, { label: '200g', grams: 200 }],
+  },
+  {
+    id: 'pl_dorsz', name: 'Dorsz świeży (filet, surowy)', aliases: ['dorsz', 'dorsz świeży', 'dorsz swiezy', 'filet z dorsza'],
+    category: 'fish_seafood', cooking_category: 'fish_lean', kcal: 82, p: 17.8, c: 0, sug: 0, fib: 0, f: 0.7, sat: 0.1, salt: 0.14,
+    micros: { vitamin_b12_ug: 0.91, vitamin_d_ug: 0.9, vitamin_b6_mg: 0.245, vitamin_b3_mg: 2.06, selenium_ug: 33.1, phosphorus_mg: 203, potassium_mg: 413, magnesium_mg: 32, calcium_mg: 16, iron_mg: 0.38, zinc_mg: 0.45, sodium_mg: 54, water_g: 81.2 },
+    portions: [{ label: '1 filet (150g)', grams: 150, isDefault: true }, { label: '100g', grams: 100 }, { label: '200g', grams: 200 }],
+  },
+  {
+    id: 'pl_piers_indyka', name: 'Pierś z indyka (surowa)', aliases: ['pierś z indyka', 'piers z indyka', 'filet z indyka', 'indyk'],
+    category: 'meat_poultry', cooking_category: 'turkey_breast', kcal: 111, p: 23.7, c: 0, sug: 0, fib: 0, f: 1.5, sat: 0.4, salt: 0.11,
+    micros: { vitamin_b3_mg: 9.6, vitamin_b6_mg: 0.74, vitamin_b12_ug: 0.7, selenium_ug: 25.0, phosphorus_mg: 215, potassium_mg: 280, magnesium_mg: 29, zinc_mg: 1.25, iron_mg: 0.65, sodium_mg: 45, water_g: 74.0 },
+    portions: [{ label: '1 filet (150g)', grams: 150, isDefault: true }, { label: '100g', grams: 100 }, { label: '200g', grams: 200 }],
+  },
+  {
+    id: 'pl_udo_kurczaka', name: 'Udo z kurczaka bez skóry (surowe)', aliases: ['udo z kurczaka', 'udko z kurczaka', 'filet z uda kurczaka', 'udziec z kurczaka'],
+    category: 'meat_poultry', cooking_category: 'poultry_thigh_quarter', kcal: 121, p: 19.7, c: 0, sug: 0, fib: 0, f: 4.1, sat: 1.1, salt: 0.21,
+    micros: { vitamin_b3_mg: 6.2, vitamin_b6_mg: 0.35, vitamin_b12_ug: 0.44, zinc_mg: 1.85, iron_mg: 0.95, selenium_ug: 19.5, phosphorus_mg: 178, potassium_mg: 245, magnesium_mg: 23, sodium_mg: 86, water_g: 75.5 },
+    portions: [{ label: '1 porcja (150g)', grams: 150, isDefault: true }, { label: '100g', grams: 100 }, { label: '200g', grams: 200 }],
+  },
+  {
+    id: 'pl_schab', name: 'Schab wieprzowy (surowy, bez kości)', aliases: ['schab', 'schab surowy', 'schab wieprzowy', 'kotlet schabowy surowy'],
+    category: 'meat_poultry', cooking_category: 'pork_loin', kcal: 143, p: 21.0, c: 0, sug: 0, fib: 0, f: 6.4, sat: 2.3, salt: 0.13,
+    micros: { vitamin_b1_mg: 0.85, vitamin_b3_mg: 6.5, vitamin_b6_mg: 0.55, vitamin_b12_ug: 0.65, selenium_ug: 32, phosphorus_mg: 225, potassium_mg: 360, zinc_mg: 1.9, iron_mg: 0.8, magnesium_mg: 25, sodium_mg: 50, water_g: 71.5 },
+    portions: [{ label: '1 kotlet / plaster (150g)', grams: 150, isDefault: true }, { label: '100g', grams: 100 }, { label: '200g', grams: 200 }],
+  },
+  {
+    id: 'pl_wolowina_mielona', name: 'Wołowina mielona (ok. 15% tłuszczu, surowa)', aliases: ['wołowina mielona', 'wolowina mielona', 'mięso mielone wołowe', 'mieso mielone wolowe', 'mielona wołowina'],
+    category: 'meat_poultry', cooking_category: 'beef_ground_medium', kcal: 215, p: 18.6, c: 0, sug: 0, fib: 0, f: 15.0, sat: 5.9, salt: 0.17,
+    micros: { vitamin_b12_ug: 2.2, vitamin_b3_mg: 4.8, vitamin_b6_mg: 0.35, iron_mg: 2.1, zinc_mg: 4.6, selenium_ug: 16.5, phosphorus_mg: 175, potassium_mg: 295, magnesium_mg: 19, sodium_mg: 68, water_g: 65.5 },
+    portions: [{ label: '1 porcja (150g)', grams: 150, isDefault: true }, { label: '100g', grams: 100 }, { label: '1 opakowanie (400g)', grams: 400 }],
+  },
+
+  // Nabiał i dodatki
+  {
+    id: 'pl_smietana_12', name: 'Śmietana 12%', aliases: ['śmietana 12%', 'smietana 12%', 'śmietana 12'],
+    category: 'dairy', kcal: 135, p: 2.7, c: 3.9, sug: 3.8, fib: 0, f: 12.0, sat: 7.7, salt: 0.1,
+    micros: { calcium_mg: 98, vitamin_a_ug: 112, phosphorus_mg: 76, potassium_mg: 120, vitamin_b12_ug: 0.3, sodium_mg: 40, water_g: 80.5 },
+    portions: [{ label: '1 łyżka (20g)', grams: 20, isDefault: true }, { label: '2 łyżki (40g)', grams: 40 }, { label: '100g', grams: 100 }],
+  },
+  {
+    id: 'pl_smietana_30', name: 'Śmietanka 30% (kremówka)', aliases: ['śmietana 30%', 'smietana 30%', 'śmietana 30', 'śmietanka 30%', 'śmietanka kremówka', 'kremówka'],
+    category: 'dairy', kcal: 292, p: 2.2, c: 3.1, sug: 3.0, fib: 0, f: 30.0, sat: 19.0, salt: 0.08,
+    micros: { calcium_mg: 72, vitamin_a_ug: 280, vitamin_d_ug: 0.3, phosphorus_mg: 62, potassium_mg: 92, sodium_mg: 32, water_g: 64.0 },
+    portions: [{ label: '1 łyżka (15g)', grams: 15, isDefault: true }, { label: '50g', grams: 50 }, { label: '100g', grams: 100 }],
+  },
+  {
+    id: 'pl_twarog_tlusty', name: 'Twaróg tłusty (ser biały)', aliases: ['twaróg tłusty', 'twarog tlusty', 'ser biały tłusty'],
+    category: 'dairy', kcal: 175, p: 15.8, c: 3.5, sug: 3.5, fib: 0, f: 10.8, sat: 6.8, salt: 0.1,
+    micros: { calcium_mg: 90, phosphorus_mg: 205, potassium_mg: 105, vitamin_a_ug: 105, vitamin_b12_ug: 0.85, vitamin_b2_mg: 0.4, zinc_mg: 0.65, sodium_mg: 40, water_g: 69.0 },
+    portions: [{ label: '1/2 kostki (125g)', grams: 125, isDefault: true }, { label: '100g', grams: 100 }, { label: '1 kostka (250g)', grams: 250 }],
+  },
+  {
+    id: 'pl_czekolada_gorzka', name: 'Czekolada gorzka 70%', aliases: ['czekolada gorzka', 'czekolada 70%', 'gorzka czekolada', 'czekolada ciemna'],
+    category: 'sweets_snacks', kcal: 598, p: 7.8, c: 45.9, sug: 24.0, fib: 10.9, f: 42.6, sat: 24.5, salt: 0.05,
+    micros: { iron_mg: 11.9, magnesium_mg: 228, copper_mg: 1.77, zinc_mg: 3.31, phosphorus_mg: 308, potassium_mg: 715, calcium_mg: 73, selenium_ug: 6.8, caffeine_mg: 80, sodium_mg: 20, water_g: 1.4 },
+    portions: [{ label: '1 kostka (5g)', grams: 5 }, { label: '2 kostki (10g)', grams: 10 }, { label: '1 pasek / 4 kostki (20g)', grams: 20, isDefault: true }, { label: '100g', grams: 100 }],
+  },
+  {
+    id: 'pl_siemie_lniane', name: 'Siemię lniane (ziarna)', aliases: ['siemię lniane', 'siemie lniane', 'siemię', 'len'],
+    category: 'legumes_nuts', kcal: 534, p: 18.3, c: 28.9, sug: 1.6, fib: 27.3, f: 42.2, sat: 3.7, salt: 0.08,
+    micros: { magnesium_mg: 392, phosphorus_mg: 642, potassium_mg: 813, calcium_mg: 255, iron_mg: 5.73, zinc_mg: 4.34, copper_mg: 1.22, selenium_ug: 25.4, vitamin_b1_mg: 1.64, vitamin_b6_mg: 0.47, vitamin_b9_ug: 87, sodium_mg: 30, water_g: 7.0 },
+    portions: [{ label: '1 łyżeczka (5g)', grams: 5 }, { label: '1 łyżka (10g)', grams: 10, isDefault: true }, { label: '100g', grams: 100 }],
+  },
+  {
+    id: 'pl_nasiona_chia', name: 'Nasiona chia', aliases: ['nasiona chia', 'chia', 'szałwia hiszpańska'],
+    category: 'legumes_nuts', kcal: 486, p: 16.5, c: 42.1, sug: 0.0, fib: 34.4, f: 30.7, sat: 3.3, salt: 0.04,
+    micros: { calcium_mg: 631, phosphorus_mg: 860, magnesium_mg: 335, potassium_mg: 407, iron_mg: 7.72, zinc_mg: 4.58, copper_mg: 0.92, selenium_ug: 55.2, vitamin_b1_mg: 0.62, vitamin_b3_mg: 8.83, sodium_mg: 16, water_g: 5.8 },
+    portions: [{ label: '1 łyżeczka (5g)', grams: 5 }, { label: '1 łyżka (12g)', grams: 12, isDefault: true }, { label: '100g', grams: 100 }],
+  },
+  {
+    id: 'pl_ciecierzyca', name: 'Ciecierzyca (gotowana)', aliases: ['ciecierzyca', 'ciecierzyca gotowana', 'cieciorka'],
+    category: 'legumes_nuts', kcal: 164, p: 8.9, c: 27.4, sug: 4.8, fib: 7.6, f: 2.6, sat: 0.3, salt: 0.02,
+    micros: { vitamin_b9_ug: 172, iron_mg: 2.89, magnesium_mg: 48, phosphorus_mg: 168, potassium_mg: 291, calcium_mg: 49, zinc_mg: 1.53, copper_mg: 0.35, vitamin_b1_mg: 0.12, vitamin_b6_mg: 0.14, sodium_mg: 7, water_g: 60.2 },
+    portions: [{ label: '1/2 szklanki (80g)', grams: 80 }, { label: '1 porcja (100g)', grams: 100, isDefault: true }, { label: '1 mała puszka po odsączeniu (150g)', grams: 150 }],
+  },
+  {
+    id: 'pl_fasola_czerwona', name: 'Fasola czerwona (gotowana)', aliases: ['fasola czerwona', 'fasola czerwona gotowana', 'fasola', 'kidney'],
+    category: 'legumes_nuts', kcal: 127, p: 8.7, c: 22.8, sug: 0.3, fib: 6.4, f: 0.5, sat: 0.1, salt: 0.01,
+    micros: { vitamin_b9_ug: 130, iron_mg: 2.94, magnesium_mg: 45, phosphorus_mg: 142, potassium_mg: 403, calcium_mg: 28, zinc_mg: 1.07, copper_mg: 0.24, vitamin_b1_mg: 0.16, vitamin_b6_mg: 0.12, sodium_mg: 2, water_g: 66.9 },
+    portions: [{ label: '1/2 szklanki (90g)', grams: 90 }, { label: '1 porcja (100g)', grams: 100, isDefault: true }, { label: '1 puszka po odsączeniu (240g)', grams: 240 }],
+  },
 ];
+
+const ML_LABEL_RE = /\d+\s*ml\b/i;
+
+const inferDefaultUnit = (s: StapleSeed): 'g' | 'ml' => {
+  if (s.default_unit) return s.default_unit;
+  const def = s.portions.find((pt) => pt.isDefault) ?? s.portions[0];
+  if (s.category === 'beverages' || (def && ML_LABEL_RE.test(def.label))) return 'ml';
+  return 'g';
+};
 
 const getDefaultPortionGrams = (portions: StapleSeed['portions']): number | undefined => {
   const def = portions.find((pt) => pt.isDefault) ?? portions[0];
@@ -582,6 +783,7 @@ const getDefaultPortionGrams = (portions: StapleSeed['portions']): number | unde
 
 export const POLISH_STAPLE_PRODUCTS: ReadonlyMap<string, CatalogProduct> = new Map(
   SEEDS.map((s) => {
+    const defaultUnit = inferDefaultUnit(s);
     const prod: CatalogProduct = {
       product_id: s.id,
       id: s.id,
@@ -606,10 +808,13 @@ export const POLISH_STAPLE_PRODUCTS: ReadonlyMap<string, CatalogProduct> = new M
       },
       micronutrients: s.micros,
       micros_source: 'label',
-      common_portions: s.portions.map((pt) => ({ ...pt, unit: 'g' })),
+      common_portions: s.portions.map((pt) => ({
+        ...pt,
+        unit: ML_LABEL_RE.test(pt.label) ? 'ml' : 'g',
+      })),
       source: 'usda_sr_legacy',
       is_raw_cookable: !!(s.cooking_category && s.cooking_category !== 'non_cookable'),
-      default_unit: 'g',
+      default_unit: defaultUnit,
       aliases: s.aliases,
     };
     return [s.id, prod] as const;

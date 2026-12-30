@@ -164,6 +164,33 @@ export class DiaryRepository {
       .map(stripMonth);
   }
 
+  async copyEntriesToDate(entries: ChronologicalLogEntry[], targetDate: string): Promise<ChronologicalLogEntry[]> {
+    const copied: ChronologicalLogEntry[] = [];
+    for (const entry of entries) {
+      if (entry.deletedAtMs) continue;
+      const created = await this.addEntry({
+        date: targetDate,
+        time: entry.time,
+        product_id: entry.product_id,
+        ean: entry.ean,
+        name: entry.name,
+        brand: entry.brand,
+        store: entry.store,
+        entered_weight_g: entry.entered_weight_g,
+        eaten_weight_g: entry.eaten_weight_g,
+        portion_label: entry.portion_label,
+        cooking: entry.cooking ? { ...entry.cooking } : undefined,
+        totals: { ...entry.totals, micros: { ...(entry.totals.micros ?? {}) } },
+        micros_source: entry.micros_source,
+        composite_meal_id: entry.composite_meal_id,
+        note: entry.note,
+        source: 'duplicate',
+      });
+      copied.push(created);
+    }
+    return copied;
+  }
+
   async getEntriesByMonth(month: string, includeDeleted = false): Promise<ChronologicalLogEntry[]> {
     const db = await this.db();
     const list = await db.getAllFromIndex('diary_entries', 'by_month', month);

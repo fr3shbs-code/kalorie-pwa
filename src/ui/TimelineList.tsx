@@ -14,6 +14,8 @@ interface TimelineListProps {
   onDuplicateEntry: (entry: ChronologicalLogEntry) => void;
   onQuickDescribe?: () => void;
   onQuickScan?: () => void;
+  onCopyYesterday?: () => void;
+  copyYesterdayLabel?: string;
 }
 
 const SWIPE_THRESHOLD = 76;
@@ -209,6 +211,8 @@ export const TimelineList: React.FC<TimelineListProps> = ({
   onDuplicateEntry,
   onQuickDescribe,
   onQuickScan,
+  onCopyYesterday,
+  copyYesterdayLabel = 'Kopiuj wczoraj',
 }) => {
   if (!entries.length) {
     return (
@@ -217,8 +221,18 @@ export const TimelineList: React.FC<TimelineListProps> = ({
         <p>
           Wpisz produkt albo opisz posiłek na dole — np. <em>„kanapka z szynką i masłem”</em> lub <em>„stek rostbef 250g na maśle”</em>.
         </p>
-        {(onQuickDescribe || onQuickScan) && (
+        {(onQuickDescribe || onQuickScan || onCopyYesterday) && (
           <div className="empty-actions">
+            {onCopyYesterday && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={onCopyYesterday}
+                data-testid="btn-copy-yesterday-empty"
+              >
+                {copyYesterdayLabel}
+              </button>
+            )}
             {onQuickDescribe && (
               <button type="button" className="btn btn-secondary btn-sm" onClick={onQuickDescribe}>
                 Opisz posiłek

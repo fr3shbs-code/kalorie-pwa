@@ -51,6 +51,15 @@ function shiftIsoDate(iso: string, deltaDays: number): string {
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
 }
 
+function pluralizeWpisPl(count: number): string {
+  const n = Math.abs(count);
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (n === 1) return 'wpis';
+  if (mod10 >= 2 && mod10 <= 4 && !(mod100 >= 12 && mod100 <= 14)) return 'wpisy';
+  return 'wpisów';
+}
+
 export const App: React.FC = () => {
   const services = useMemo(() => getAppServices(), []);
   const { catalog, diary, auth, sync } = services;
@@ -93,11 +102,25 @@ export const App: React.FC = () => {
   // Last logged product ID for instant 15-min co-occurrence suggestion chip
   const [justLoggedProductId, setJustLoggedProductId] = useState<string | null>(null);
   const oneTapInFlightRef = useRef(false);
+  const copyInFlightRef = useRef(false);
   const loadedRef = useRef(false);
 
   // Undo toast queue for swipe-delete (with proper timer ref cleanup)
   const [undoToasts, setUndoToasts] = useState<ChronologicalLogEntry[]>([]);
   const undoTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+
+  // Lightweight notice toast (e.g. Copy Yesterday feedback)
+  const [noticeToast, setNoticeToast] = useState<string | null>(null);
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showNoticeToast = useCallback((message: string, durationMs = 3500) => {
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    setNoticeToast(message);
+    noticeTimerRef.current = setTimeout(() => {
+      noticeTimerRef.current = null;
+      setNoticeToast(null);
+    }, durationMs);
+  }, []);
 
   // Auto-advance activeDate across midnight if user was viewing previous "today"
   useEffect(() => {
@@ -211,6 +234,10 @@ export const App: React.FC = () => {
       clearInterval(clockTimer);
       for (const t of timersMap.values()) clearTimeout(t);
       timersMap.clear();
+      if (noticeTimerRef.current) {
+        clearTimeout(noticeTimerRef.current);
+        noticeTimerRef.current = null;
+      }
       unsubAuth();
       unsubSync();
       vv?.removeEventListener('resize', syncViewport);
@@ -482,6 +509,35 @@ export const App: React.FC = () => {
     await reloadLocal();
   };
 
+  const handleCopyFromPreviousDay = async (): Promise<number> => {
+    if (copyInFlightRef.current) return 0;
+    copyInFlightRef.current = true;
+    try {
+      const targetDate = activeDate;
+      const prevDate = shiftIsoDate(targetDate, -1);
+      const prevEntries = await diary.getEntriesByDate(prevDate);
+      if (prevEntries.length === 0) {
+        showNoticeToast('Brak wpisów z poprzedniego dnia do skopiowania');
+        return 0;
+      }
+      if (dayEntries.length > 0) {
+        const dayHint = targetDate === today ? 'z wczoraj' : 'z poprzedniego dnia';
+        const ok = window.confirm(
+          `Masz już ${dayEntries.length} ${pluralizeWpisPl(dayEntries.length)} na ten dzień. Skopiować ${prevEntries.length} ${pluralizeWpisPl(prevEntries.length)} ${dayHint}?`,
+        );
+        if (!ok) return 0;
+      }
+      const copied = await diary.copyEntriesToDate(prevEntries, targetDate);
+      await sync.enqueueMutation('monthly_log', targetDate.slice(0, 7));
+      await sync.enqueueMutation('habits');
+      await reloadLocal();
+      showNoticeToast(`Skopiowano ${copied.length} ${pluralizeWpisPl(copied.length)}`);
+      return copied.length;
+    } finally {
+      copyInFlightRef.current = false;
+    }
+  };
+
   const handleUpdateEntry = async (
     entryId: string,
     patch: {
@@ -697,6 +753,8 @@ export const App: React.FC = () => {
           onDuplicateEntry={(e) => void handleDuplicateEntry(e)}
           onQuickDescribe={() => setMealDescModal({ initialText: '' })}
           onQuickScan={() => setShowBarcode(true)}
+          onCopyYesterday={() => void handleCopyFromPreviousDay()}
+          copyYesterdayLabel={activeDate === today ? 'Kopiuj wczoraj' : 'Kopiuj z poprzedniego dnia'}
         />
       </main>
 
@@ -769,6 +827,11 @@ export const App: React.FC = () => {
             setShowAddMenu(false);
             setShowComposite(true);
           }}
+          onCopyYesterday={() => {
+            setShowAddMenu(false);
+            void handleCopyFromPreviousDay();
+          }}
+          copyYesterdayLabel={activeDate === today ? 'Kopiuj wczoraj' : 'Kopiuj z poprzedniego dnia'}
           onQuickWater={(ml) => {
             setShowAddMenu(false);
             void handleQuickWater(ml);
@@ -1000,8 +1063,24 @@ export const App: React.FC = () => {
         />
       )}
 
-      {undoToasts.length > 0 && (
-        <div className="toast-stack" role="status" data-testid="undo-toast">
+      {(undoToasts.length > 0 || noticeToast) && (
+        <div className="toast-stack" role="status" data-testid={undoToasts.length > 0 ? 'undo-toast' : 'notice-toast'}>
+          {noticeToast && (
+            <div
+              className="toast"
+              role="status"
+              data-testid="notice-toast-item"
+              onClick={() => {
+                if (noticeTimerRef.current) {
+                  clearTimeout(noticeTimerRef.current);
+                  noticeTimerRef.current = null;
+                }
+                setNoticeToast(null);
+              }}
+            >
+              <span style={{ fontSize: 13 }}>{noticeToast}</span>
+            </div>
+          )}
           {undoToasts.map((entry) => (
             <div key={entry.entry_id} className="toast">
               <span style={{ fontSize: 13 }}>Usunięto „{entry.name}”</span>
