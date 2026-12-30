@@ -113,7 +113,7 @@ body,
   overscroll-behavior-y: none;
 }
 
-[data-theme="dark"] html,
+html[data-theme="dark"],
 [data-theme="dark"] body,
 [data-theme="dark"] #root {
   background-image: radial-gradient(circle at 50% 0%, rgba(52, 211, 153, 0.08) 0%, rgba(10, 12, 16, 0) 46%);
@@ -697,6 +697,10 @@ button:active {
   font-size: 13px;
   font-weight: 600;
   pointer-events: none;
+  background: var(--surface-3);
+}
+
+[data-theme="dark"] .swipe-bg {
   background: #0d0e11;
 }
 

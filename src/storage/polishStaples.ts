@@ -440,7 +440,7 @@ const SEEDS: StapleSeed[] = [
     portions: [{ label: '1 sztuka (60g)', grams: 60, isDefault: true }, { label: '2 sztuki (120g)', grams: 120 }],
   },
   {
-    id: 'pl_jajko', name: 'Jajko (kurze, klasa M/L)', aliases: ['jajko', 'jajka', 'jajo', 'jajecznica'],
+    id: 'pl_jajko', name: 'Jajko (kurze, klasa M/L)', aliases: ['jajko', 'jajka', 'jajo'],
     category: 'eggs', cooking_category: 'eggs', kcal: 143, p: 12.6, c: 0.7, sug: 0.4, fib: 0, f: 9.5, sat: 3.1, salt: 0.35,
     micros: { vitamin_b12_ug: 0.89, vitamin_d_ug: 2.0, vitamin_a_ug: 160, vitamin_b2_mg: 0.457, vitamin_b5_mg: 1.53, selenium_ug: 30.7, phosphorus_mg: 198, iron_mg: 1.75, zinc_mg: 1.29, potassium_mg: 138, calcium_mg: 56, sodium_mg: 142, water_g: 76.2 },
     portions: [{ label: '1 jajko (56g)', grams: 56 }, { label: '2 jajka (112g)', grams: 112, isDefault: true }, { label: '3 jajka (168g)', grams: 168 }],
@@ -452,7 +452,7 @@ const SEEDS: StapleSeed[] = [
     portions: [{ label: '1 łyżka (10g)', grams: 10 }, { label: '1 porcja (60g)', grams: 60, isDefault: true }, { label: '100g', grams: 100 }],
   },
   {
-    id: 'pl_mleko_2', name: 'Mleko (krowie 2%)', aliases: ['mleko', 'mleko 2%', 'mleko 3.2%'],
+    id: 'pl_mleko_2', name: 'Mleko (krowie 2%)', aliases: ['mleko', 'mleko 2%'],
     category: 'dairy', kcal: 50, p: 3.3, c: 4.8, sug: 4.8, fib: 0, f: 2.0, sat: 1.25, salt: 0.12,
     micros: { calcium_mg: 120, vitamin_b12_ug: 0.53, vitamin_b2_mg: 0.185, phosphorus_mg: 92, potassium_mg: 140, vitamin_a_ug: 55, sodium_mg: 47, water_g: 89.2 },
     portions: [{ label: 'Do kawy (50ml)', grams: 50 }, { label: '1 szklanka (250ml)', grams: 250, isDefault: true }],
@@ -478,7 +478,7 @@ const SEEDS: StapleSeed[] = [
     portions: [{ label: '1 kubek (180g)', grams: 180, isDefault: true }, { label: '1 łyżka (25g)', grams: 25 }],
   },
   {
-    id: 'pl_smietana_18', name: 'Śmietana 18%', aliases: ['śmietana', 'smietana', 'śmietana 18', 'śmietana 12%'],
+    id: 'pl_smietana_18', name: 'Śmietana 18%', aliases: ['śmietana', 'smietana', 'śmietana 18'],
     category: 'dairy', kcal: 186, p: 2.5, c: 3.6, sug: 3.5, fib: 0, f: 18.0, sat: 11.5, salt: 0.1,
     micros: { calcium_mg: 90, vitamin_a_ug: 165, phosphorus_mg: 70, potassium_mg: 110, sodium_mg: 38, water_g: 75.0 },
     portions: [{ label: '1 łyżka (20g)', grams: 20, isDefault: true }, { label: '2 łyżki (40g)', grams: 40 }],
@@ -552,13 +552,13 @@ const SEEDS: StapleSeed[] = [
   {
     id: 'pl_kawa_czarna', name: 'Kawa czarna (napar)', aliases: ['kawa', 'kawa czarna', 'americano', 'espresso'],
     category: 'beverages', kcal: 2, p: 0.1, c: 0, sug: 0, fib: 0, f: 0, sat: 0, salt: 0,
-    micros: { caffeine_mg: 40, potassium_mg: 49, magnesium_mg: 3, water_g: 99.4 },
+    micros: { caffeine_mg: 40, potassium_mg: 49, magnesium_mg: 3, sodium_mg: 2, water_g: 99.4 },
     portions: [{ label: '1 filiżanka (200ml)', grams: 200, isDefault: true }, { label: '1 kubek (300ml)', grams: 300 }],
   },
   {
     id: 'pl_herbata', name: 'Herbata czarna (napar, bez cukru)', aliases: ['herbata', 'herbata czarna', 'herbata zielona'],
     category: 'beverages', kcal: 1, p: 0, c: 0.2, sug: 0, fib: 0, f: 0, sat: 0, salt: 0,
-    micros: { caffeine_mg: 20, potassium_mg: 37, water_g: 99.7 },
+    micros: { caffeine_mg: 20, potassium_mg: 37, sodium_mg: 2, water_g: 99.7 },
     portions: [{ label: '1 kubek (250ml)', grams: 250, isDefault: true }],
   },
   {
@@ -575,6 +575,11 @@ const SEEDS: StapleSeed[] = [
   },
 ];
 
+const getDefaultPortionGrams = (portions: StapleSeed['portions']): number | undefined => {
+  const def = portions.find((pt) => pt.isDefault) ?? portions[0];
+  return def?.grams;
+};
+
 export const POLISH_STAPLE_PRODUCTS: ReadonlyMap<string, CatalogProduct> = new Map(
   SEEDS.map((s) => {
     const prod: CatalogProduct = {
@@ -587,7 +592,7 @@ export const POLISH_STAPLE_PRODUCTS: ReadonlyMap<string, CatalogProduct> = new M
       store_tags: [],
       category: s.category,
       cooking_category: s.cooking_category ?? 'non_cookable',
-      package_weight_g: s.portions[0]?.grams ?? 100,
+      package_weight_g: getDefaultPortionGrams(s.portions) ?? 100,
       last_known_price_pln: null,
       per_100g: {
         kcal: s.kcal,
@@ -622,5 +627,5 @@ export const POLISH_STAPLE_SEARCH_ENTRIES: readonly SearchIndexEntry[] = SEEDS.m
   cb: s.c,
   f: s.f,
   d: '__staple__',
-  pw: s.portions[0]?.grams,
+  pw: getDefaultPortionGrams(s.portions),
 }));

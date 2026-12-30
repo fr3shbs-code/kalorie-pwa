@@ -29,6 +29,8 @@ export function useSearch(
     const hasNlAttrs =
       nl.weightG !== undefined ||
       nl.portionMultiplier !== undefined ||
+      nl.weightMode !== undefined ||
+      nl.boneIn !== undefined ||
       nl.method !== 'none' ||
       nl.fatType !== 'none' ||
       nl.breaded ||
@@ -36,8 +38,8 @@ export function useSearch(
     setParsedNl(hasNlAttrs ? nl : null);
 
     const reqId = ++searchReqRef.current;
+    setSearching(true);
     const timer = setTimeout(async () => {
-      setSearching(true);
       try {
         const searchTerm = nl.normalizedQuery || q;
         const res = await catalog.search(searchTerm, {

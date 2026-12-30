@@ -4,6 +4,18 @@ import { isMultiIngredientDescription } from '../engines/nlp/mealParser';
 import type { ParsedNLEntry } from '../engines/nlp/parser';
 import type { SearchResult } from '../engines/search/search';
 
+const PORTION_UNIT_LABELS_PL: Record<NonNullable<ParsedNLEntry['portionUnit']>, string> = {
+  szt: 'szt.',
+  opak: 'opak.',
+  porcja: 'porcja',
+  kromka: 'kromka',
+  lyzka: 'łyżka',
+  lyzeczka: 'łyżeczka',
+  szklanka: 'szklanka',
+  puszka: 'puszka',
+  butelka: 'butelka',
+};
+
 export const SearchOverlay: React.FC<{
   query: string;
   parsedNl: ParsedNLEntry | null;
@@ -30,11 +42,17 @@ export const SearchOverlay: React.FC<{
         <div className="nl-banner" data-testid="nl-banner">
           <strong>Rozpoznano:</strong>
           {parsedNl.weightG && <span>{parsedNl.weightG}{parsedNl.unit ?? 'g'}</span>}
+          {!parsedNl.weightG && parsedNl.portionMultiplier !== undefined && (
+            <span>
+              {parsedNl.portionMultiplier} {PORTION_UNIT_LABELS_PL[parsedNl.portionUnit ?? 'szt']}
+            </span>
+          )}
           {parsedNl.weightMode && <span>({parsedNl.weightMode === 'cooked' ? 'po obróbce' : 'surowe'})</span>}
           {parsedNl.method !== 'none' && <span>{METHOD_LABELS_PL[parsedNl.method]}</span>}
           {parsedNl.fatType !== 'none' && <span>{FAT_LABELS_PL[parsedNl.fatType]}</span>}
           {parsedNl.doneness && <span>{DONENESS_LABELS_PL[parsedNl.doneness]}</span>}
           {parsedNl.breaded && <span>panierka</span>}
+          {parsedNl.boneIn !== undefined && <span>{parsedNl.boneIn ? 'z kością' : 'bez kości'}</span>}
           {parsedNl.storeHint && <span className="badge store">{parsedNl.storeHint}</span>}
         </div>
       )}

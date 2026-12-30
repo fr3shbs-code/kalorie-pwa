@@ -25,6 +25,14 @@ export const TrendsSheet: React.FC<{
     </span>
   );
 
+  const formatFullDaysPl = (count: number): string => {
+    if (count === 1) return '1 pełny dzień';
+    const mod10 = count % 10;
+    const mod100 = count % 100;
+    if (mod10 >= 2 && mod10 <= 4 && !(mod100 >= 12 && mod100 <= 14)) return `${count} pełne dni`;
+    return `${count} pełnych dni`;
+  };
+
   const storeEntries = Object.entries(profile.storeShare30d ?? {}).sort((a, b) => b[1] - a[1]);
 
   return (
@@ -39,7 +47,7 @@ export const TrendsSheet: React.FC<{
         <div className="sheet-body">
           <div className="grid-2">
             <div className="stat-card">
-              <span style={{ fontSize: 11, color: 'var(--text-dim)' }}>ŚREDNIA 7 DNI ({profile.days7.completeDays} pełnych dni)</span>
+              <span style={{ fontSize: 11, color: 'var(--text-dim)' }}>ŚREDNIA 7 DNI ({formatFullDaysPl(profile.days7.completeDays)})</span>
               {profile.days7.avg ? (
                 <>
                   <strong style={{ fontSize: 18 }}>{Math.round(profile.days7.avg.kcal)} kcal</strong>
@@ -54,7 +62,7 @@ export const TrendsSheet: React.FC<{
             </div>
 
             <div className="stat-card">
-              <span style={{ fontSize: 11, color: 'var(--text-dim)' }}>ŚREDNIA 30 DNI ({profile.days30.completeDays} pełnych dni)</span>
+              <span style={{ fontSize: 11, color: 'var(--text-dim)' }}>ŚREDNIA 30 DNI ({formatFullDaysPl(profile.days30.completeDays)})</span>
               {profile.days30.avg ? (
                 <>
                   <strong style={{ fontSize: 18 }}>{Math.round(profile.days30.avg.kcal)} kcal</strong>

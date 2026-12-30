@@ -123,6 +123,7 @@ export const App: React.FC = () => {
       diary.getActiveInboxPurchases(),
     ]);
     const nowMs = Date.now();
+    loadedRef.current = true;
     setAllEntries(entries);
     setProfile(prof);
     setSettings(sett);
@@ -424,7 +425,20 @@ export const App: React.FC = () => {
     await reloadLocal();
     const existingTimer = undoTimersRef.current.get(entry.entry_id);
     if (existingTimer) clearTimeout(existingTimer);
-    setUndoToasts((prev) => [...prev.filter((x) => x.entry_id !== entry.entry_id), entry].slice(-3));
+    setUndoToasts((prev) => {
+      const next = [...prev.filter((x) => x.entry_id !== entry.entry_id), entry];
+      if (next.length > 3) {
+        for (const dropped of next.slice(0, next.length - 3)) {
+          const dt = undoTimersRef.current.get(dropped.entry_id);
+          if (dt) {
+            clearTimeout(dt);
+            undoTimersRef.current.delete(dropped.entry_id);
+          }
+        }
+        return next.slice(-3);
+      }
+      return next;
+    });
     const timer = setTimeout(() => {
       undoTimersRef.current.delete(entry.entry_id);
       setUndoToasts((prev) => prev.filter((x) => x.entry_id !== entry.entry_id));
@@ -579,7 +593,17 @@ export const App: React.FC = () => {
     URL.revokeObjectURL(url);
   };
 
-  const showOverlay = searchFocused || query.trim().length > 0;
+  const anyModalOpen =
+    showBarcode ||
+    showAddMenu ||
+    selectedProduct !== null ||
+    editingEntry !== null ||
+    customModal !== null ||
+    mealDescModal !== null ||
+    showComposite ||
+    showTrends ||
+    showSettings;
+  const showOverlay = !anyModalOpen && (searchFocused || query.trim().length > 0);
 
   const handleGoogleSignIn = () => {
     // Synchronous invocation directly inside click handler for iOS Safari popup policy
@@ -719,6 +743,7 @@ export const App: React.FC = () => {
           }
         }}
         onOpenBarcode={() => {
+          setQuery('');
           setSearchFocused(false);
           setShowBarcode(true);
         }}

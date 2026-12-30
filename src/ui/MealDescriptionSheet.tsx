@@ -439,7 +439,7 @@ export const MealDescriptionSheet: React.FC<{
                     key={u}
                     type="button"
                     className="chip-btn chip-xs"
-                    style={{ background: 'rgba(255,255,255,0.12)', color: 'var(--text)' }}
+                    style={{ background: 'var(--surface-2)', color: 'var(--text)' }}
                     onClick={() => {
                       setSwapUid(null);
                       setAddingExtraSearch(true);

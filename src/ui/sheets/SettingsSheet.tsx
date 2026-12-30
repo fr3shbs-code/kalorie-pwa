@@ -56,14 +56,36 @@ export const SettingsSheet: React.FC<{
   const [backupBusy, setBackupBusy] = useState(false);
   const backupFileRef = React.useRef<HTMLInputElement | null>(null);
   const [inboxJson, setInboxJson] = useState('');
-  const [inboxMsg, setInboxMsg] = useState<string | null>(null);
+  const [inboxMsg, setInboxMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [memStats, setMemStats] = useState<CatalogMemoryStats | null>(null);
   const [manifestTotal, setManifestTotal] = useState<number | null>(null);
+  const clientIdInitializedRef = React.useRef(Boolean(settings.googleClientId || authState.clientId));
+  const timersRef = React.useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+
+  const scheduleTimer = (fn: () => void, ms: number) => {
+    const id = setTimeout(() => {
+      timersRef.current.delete(id);
+      fn();
+    }, ms);
+    timersRef.current.add(id);
+  };
 
   useEffect(() => {
+    const timers = timersRef.current;
+    return () => {
+      for (const id of timers) clearTimeout(id);
+      timers.clear();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (clientIdInitializedRef.current) return;
     const incoming = settings.googleClientId || authState.clientId || '';
-    if (incoming && !clientId) setClientId(incoming);
-  }, [settings.googleClientId, authState.clientId, clientId]);
+    if (incoming) {
+      setClientId(incoming);
+      clientIdInitializedRef.current = true;
+    }
+  }, [settings.googleClientId, authState.clientId]);
 
   useEffect(() => {
     if (targetsDirtyRef.current) return;
@@ -115,7 +137,7 @@ export const SettingsSheet: React.FC<{
     targetsDirtyRef.current = false;
     await onSaveTargets(parsed);
     setTargetsSaved(true);
-    setTimeout(() => setTargetsSaved(false), 2500);
+    scheduleTimer(() => setTargetsSaved(false), 2500);
   };
 
   const handleDriveBackup = async () => {
@@ -160,27 +182,64 @@ export const SettingsSheet: React.FC<{
       return;
     }
     try {
+      let swUpdateOk = true;
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        if (regs.length > 0) {
+          const results = await Promise.all(
+            regs.map((r) =>
+              r.update().then(
+                () => true,
+                () => false,
+              ),
+            ),
+          );
+          swUpdateOk = results.some(Boolean);
+        }
+        const pendingWorker =
+          regs.find((r) => r.waiting)?.waiting ?? regs.find((r) => r.installing)?.installing;
+        if (pendingWorker) {
+          const activateAndReload = async (sw: ServiceWorker) => {
+            if (swUpdateOk && 'caches' in window) {
+              const keys = await caches.keys();
+              await Promise.all(keys.map((k) => caches.delete(k)));
+            }
+            let reloaded = false;
+            const reloadOnce = () => {
+              if (reloaded) return;
+              reloaded = true;
+              window.location.reload();
+            };
+            (window as { __kalorieUserSwReload?: boolean }).__kalorieUserSwReload = true;
+            navigator.serviceWorker.addEventListener('controllerchange', reloadOnce, { once: true });
+            sw.postMessage({ type: 'SKIP_WAITING' });
+            scheduleTimer(reloadOnce, 2500);
+          };
+          if (pendingWorker.state === 'installed') {
+            await activateAndReload(pendingWorker);
+            return;
+          }
+          pendingWorker.addEventListener('statechange', () => {
+            if (pendingWorker.state === 'installed') {
+              void activateAndReload(pendingWorker);
+            }
+          });
+          setUpdateMsg('Pobieranie nowej wersji aplikacji...');
+          return;
+        }
+      }
+      if (!swUpdateOk) {
+        const confirmed = window.confirm(
+          'Nie udało się sprawdzić aktualizacji Service Workera. Mimo to wyczyścić pamięć podręczną i przeładować aplikację?',
+        );
+        if (!confirmed) {
+          setUpdateMsg('Aktualizacja nie powiodła się — zachowano bieżącą pamięć podręczną.');
+          return;
+        }
+      }
       if ('caches' in window) {
         const keys = await caches.keys();
         await Promise.all(keys.map((k) => caches.delete(k)));
-      }
-      if ('serviceWorker' in navigator) {
-        const regs = await navigator.serviceWorker.getRegistrations();
-        await Promise.all(regs.map((r) => r.update().catch(() => undefined)));
-        const waitingReg = regs.find((r) => r.waiting);
-        if (waitingReg?.waiting) {
-          let reloaded = false;
-          const reloadOnce = () => {
-            if (reloaded) return;
-            reloaded = true;
-            window.location.reload();
-          };
-          (window as { __kalorieUserSwReload?: boolean }).__kalorieUserSwReload = true;
-          navigator.serviceWorker.addEventListener('controllerchange', reloadOnce, { once: true });
-          waitingReg.waiting.postMessage({ type: 'SKIP_WAITING' });
-          setTimeout(reloadOnce, 2500);
-          return;
-        }
       }
       window.location.reload();
     } catch (err) {
@@ -191,17 +250,23 @@ export const SettingsSheet: React.FC<{
   const persistClientId = async (val: string) => {
     await onSaveClientId(val);
     setClientIdSaved(true);
-    setTimeout(() => setClientIdSaved(false), 2500);
+    scheduleTimer(() => setClientIdSaved(false), 2500);
   };
 
   const handleImportInbox = async () => {
     setInboxMsg(null);
     try {
       const res = await onImportInboxJson(inboxJson);
-      setInboxMsg(`Zaimportowano ${res.imported} pozycji (dopasowano ${res.resolvedCount} do katalogu).`);
+      setInboxMsg({
+        kind: 'ok',
+        text: `Zaimportowano ${res.imported} pozycji (dopasowano ${res.resolvedCount} do katalogu).`,
+      });
       setInboxJson('');
     } catch (err) {
-      setInboxMsg(`Błąd JSON: ${err instanceof Error ? err.message : String(err)}`);
+      setInboxMsg({
+        kind: 'err',
+        text: `Błąd JSON: ${err instanceof Error ? err.message : String(err)}`,
+      });
     }
   };
 
@@ -252,8 +317,13 @@ export const SettingsSheet: React.FC<{
                 type="button"
                 className="gsi-material-button"
                 onClick={() => {
-                  if (clientId.trim() && clientId.trim() !== authState.clientId) {
-                    void onSaveClientId(clientId);
+                  const trimmed = clientId.trim();
+                  if (trimmed && trimmed !== authState.clientId) {
+                    void (async () => {
+                      await onSaveClientId(trimmed);
+                      onGoogleSignIn();
+                    })();
+                    return;
                   }
                   onGoogleSignIn();
                 }}
@@ -282,6 +352,7 @@ export const SettingsSheet: React.FC<{
                   placeholder="xxxxx.apps.googleusercontent.com"
                   value={clientId}
                   onChange={(e) => {
+                    clientIdInitializedRef.current = true;
                     setClientId(e.target.value);
                     setClientIdSaved(false);
                   }}
@@ -481,34 +552,40 @@ export const SettingsSheet: React.FC<{
                   onChange={(e) => setInboxJson(e.target.value)}
                   data-testid="inbox-json-input"
                 />
-                {inboxMsg && <div className="alert-box success">{inboxMsg}</div>}
+                {inboxMsg && (
+                  <div className={`alert-box ${inboxMsg.kind === 'err' ? 'danger' : 'success'}`}>
+                    {inboxMsg.text}
+                  </div>
+                )}
                 <button type="button" className="btn btn-secondary btn-sm" disabled={!inboxJson.trim()} onClick={() => void handleImportInbox()} data-testid="btn-import-inbox">
                   Importuj zakupy do lodówki
                 </button>
               </div>
 
-              {memStats && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, color: 'var(--text-muted)', paddingTop: 10, borderTop: '1px solid var(--hairline)' }} data-testid="memory-diagnostics">
-                  <strong style={{ color: 'var(--text)', fontSize: 13 }}>Pamięć i baza produktów</strong>
-                  <span>Produkty w bazie: <strong>{manifestTotal?.toLocaleString('pl-PL') ?? '—'}</strong></span>
-                  <span>
-                    RAM (LRU): <strong>{(memStats.inMemoryBytes / 1024).toFixed(0)} KB</strong> / {(memStats.maxRamBytes / 1024 / 1024).toFixed(0)} MB
-                    {' '}(search: {memStats.inMemoryShards.search}, details: {memStats.inMemoryShards.details}, ean: {memStats.inMemoryShards.ean})
-                  </span>
-                  <span>
-                    IndexedDB cache: <strong>{(memStats.idbShardBytes / 1024).toFixed(0)} KB</strong> / {(memStats.maxIdbBytes / 1024 / 1024).toFixed(0)} MB ({memStats.idbShardCount} shardów)
-                  </span>
-                  {updateMsg && <div className="alert-box danger" style={{ marginTop: 4 }}>{updateMsg}</div>}
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    style={{ width: '100%', marginTop: 6 }}
-                    onClick={() => void handleForceAppUpdate()}
-                  >
-                    Odśwież wersję aplikacji (bez utraty danych)
-                  </button>
-                </div>
-              )}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, color: 'var(--text-muted)', paddingTop: 10, borderTop: '1px solid var(--hairline)' }} data-testid="memory-diagnostics">
+                {memStats && (
+                  <>
+                    <strong style={{ color: 'var(--text)', fontSize: 13 }}>Pamięć i baza produktów</strong>
+                    <span>Produkty w bazie: <strong>{manifestTotal?.toLocaleString('pl-PL') ?? '—'}</strong></span>
+                    <span>
+                      RAM (LRU): <strong>{(memStats.inMemoryBytes / 1024).toFixed(0)} KB</strong> / {(memStats.maxRamBytes / 1024 / 1024).toFixed(0)} MB
+                      {' '}(search: {memStats.inMemoryShards.search}, details: {memStats.inMemoryShards.details}, ean: {memStats.inMemoryShards.ean})
+                    </span>
+                    <span>
+                      IndexedDB cache: <strong>{(memStats.idbShardBytes / 1024).toFixed(0)} KB</strong> / {(memStats.maxIdbBytes / 1024 / 1024).toFixed(0)} MB ({memStats.idbShardCount} shardów)
+                    </span>
+                  </>
+                )}
+                {updateMsg && <div className="alert-box danger" style={{ marginTop: 4 }}>{updateMsg}</div>}
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  style={{ width: '100%', marginTop: 6 }}
+                  onClick={() => void handleForceAppUpdate()}
+                >
+                  Odśwież wersję aplikacji (bez utraty danych)
+                </button>
+              </div>
             </div>
           </details>
         </div>

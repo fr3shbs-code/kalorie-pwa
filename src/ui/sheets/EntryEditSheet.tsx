@@ -29,7 +29,7 @@ export const EntryEditSheet: React.FC<{
   const maxDate = today ?? nowDateAndTime().date;
   const [date, setDate] = useState(entry.date);
   const [time, setTime] = useState(entry.time);
-  const [weightStr, setWeightStr] = useState(String(Math.round(entry.eaten_weight_g)));
+  const [weightStr, setWeightStr] = useState(String(Math.round(entry.eaten_weight_g * 10) / 10));
   const [kcalStr, setKcalStr] = useState(String(Math.round(entry.totals.kcal)));
   const [pStr, setPStr] = useState(String(Math.round(entry.totals.protein_g * 10) / 10));
   const [cStr, setCStr] = useState(String(Math.round(entry.totals.carbs_g * 10) / 10));
@@ -60,7 +60,7 @@ export const EntryEditSheet: React.FC<{
   const nudgeWeight = (delta: number) => {
     const cur = parseFlexNum(weightStr);
     const base = Number.isFinite(cur) && cur > 0 ? cur : entry.eaten_weight_g;
-    const next = Math.max(1, Math.round(base + delta));
+    const next = Math.max(0.1, Math.round((base + delta) * 10) / 10);
     handleWeightChange(String(next));
   };
 
@@ -70,7 +70,7 @@ export const EntryEditSheet: React.FC<{
     try {
       const weightChanged = weightDirtyRef.current;
       const macrosChanged = weightChanged || macrosDirtyRef.current;
-      const newW = weightChanged ? Math.max(1, parseDec(weightStr, entry.eaten_weight_g)) : entry.eaten_weight_g;
+      const newW = weightChanged ? Math.max(0.1, parseDec(weightStr, entry.eaten_weight_g)) : entry.eaten_weight_g;
       const scaleFactor = weightChanged && entry.eaten_weight_g > 0 ? newW / entry.eaten_weight_g : 1;
       await onUpdate(entry.entry_id, {
         date: date || entry.date,

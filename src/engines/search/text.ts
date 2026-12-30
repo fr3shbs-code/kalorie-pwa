@@ -28,7 +28,7 @@ export function foldPolish(input: string): string {
 }
 
 export const POLISH_SEARCH_STOPWORDS: ReadonlySet<string> = new Set([
-  'z', 'w', 'i', 'o', 'u', 'a', 'na', 'do', 'ze', 'od', 'po', 'bez',
+  'z', 'w', 'i', 'o', 'u', 'na', 'do', 'ze', 'od', 'po',
 ]);
 
 export function tokenize(folded: string): string[] {

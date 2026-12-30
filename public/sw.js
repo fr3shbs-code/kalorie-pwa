@@ -1,5 +1,5 @@
 /**
- * App-Shell Service Worker (v9).
+ * App-Shell Service Worker (v10).
  *
  * Caching policy (iPhone Safari PWA safe):
  *  - Navigation / HTML (index.html, /): NETWORK-FIRST (cache: 'no-cache'), falling back
@@ -12,7 +12,7 @@
  *    (those shards are managed by IndexedDB with explicit 80 MB LRU eviction).
  *  - NetworkOnly for Google Identity Services, Google Drive API, and OpenFoodFacts live API.
  */
-const CACHE_NAME = 'kalorie-shell-v9';
+const CACHE_NAME = 'kalorie-shell-v10';
 const BASE = new URL('./', self.registration.scope).pathname;
 const PRECACHE_URLS = [
   `${BASE}index.html`,
@@ -51,7 +51,8 @@ self.addEventListener('fetch', (event) => {
   // NetworkOnly for external auth/cloud/API hosts
   if (
     url.hostname.endsWith('googleapis.com') ||
-    url.hostname.endsWith('google.com') ||
+    url.hostname.endsWith('.google.com') ||
+    url.hostname === 'google.com' ||
     url.hostname.endsWith('openfoodfacts.org')
   ) {
     return;
@@ -75,12 +76,23 @@ self.addEventListener('fetch', (event) => {
     url.pathname === `${BASE}index.html`;
 
   if (isNavigation) {
+    let done;
+    const keepAlive = new Promise((resolve) => {
+      done = resolve;
+    });
+    event.waitUntil(keepAlive);
     event.respondWith(
       fetch(req, { cache: 'no-cache' })
         .then((res) => {
           if (res.ok) {
             const copy = res.clone();
-            caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
+            caches
+              .open(CACHE_NAME)
+              .then((c) => c.put(req, copy))
+              .catch(() => {})
+              .finally(done);
+          } else {
+            done();
           }
           return res;
         })
@@ -96,31 +108,45 @@ self.addEventListener('fetch', (event) => {
                   statusText: 'Service Unavailable',
                   headers: { 'Content-Type': 'text/plain; charset=utf-8' },
                 }),
-            ),
+            )
+            .finally(done),
         ),
     );
     return;
   }
 
-  // Static hashed assets & WASM: cache-first with background refresh
+  // Static hashed assets & WASM: cache-first with background refresh (SWR)
+  let done;
+  const keepAlive = new Promise((resolve) => {
+    done = resolve;
+  });
+  event.waitUntil(keepAlive);
   event.respondWith(
     caches.match(req).then((cached) => {
       const net = fetch(req)
         .then((res) => {
           if (res.ok && res.type === 'basic') {
             const copy = res.clone();
-            caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
+            caches
+              .open(CACHE_NAME)
+              .then((c) => c.put(req, copy))
+              .catch(() => {})
+              .finally(done);
+          } else {
+            done();
           }
           return res;
         })
-        .catch(
-          () =>
+        .catch(() => {
+          done();
+          return (
             cached ||
             new Response('', {
               status: 503,
               statusText: 'Service Unavailable',
-            }),
-        );
+            })
+          );
+        });
       return cached || net;
     }),
   );

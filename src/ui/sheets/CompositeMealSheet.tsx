@@ -159,6 +159,11 @@ export const CompositeMealSheet: React.FC<{
                       style={{ minHeight: 36, padding: '0 10px' }}
                       onClick={() => {
                         if (window.confirm(`Usunąć posiłek złożony „${m.name}”?`)) {
+                          if (editingMealId === m.meal_id) {
+                            setEditingMealId(null);
+                            setName('');
+                            setIngredients([]);
+                          }
                           void onDeleteMeal(m.meal_id);
                         }
                       }}
@@ -230,7 +235,7 @@ export const CompositeMealSheet: React.FC<{
             <div className="stat-card">
               <strong>Suma: {Math.round(totalTotals.kcal)} kcal ({Math.round(totalWeight)}g)</strong>
               <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                B {totalTotals.protein_g}g · W {totalTotals.carbs_g}g · T {totalTotals.fat_g}g
+                B {Math.round(totalTotals.protein_g * 10) / 10}g · W {Math.round(totalTotals.carbs_g * 10) / 10}g · T {Math.round(totalTotals.fat_g * 10) / 10}g
               </span>
             </div>
           )}
