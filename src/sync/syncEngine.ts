@@ -28,7 +28,7 @@ import { getAppDB, type AppDB, type SyncOutboxItem } from '../storage/db';
 import type { CatalogRepository } from '../storage/catalogRepo';
 import type { DiaryRepository } from '../storage/diaryRepo';
 import { DriveApiClient, DriveAuthError, type EcosystemFolderIds } from './driveClient';
-import { buildKalorieSignal, publishKalorieSignal } from './ecosystemSignal';
+import { buildKalorieSignal, fetchActiveKalorieDirective, publishKalorieSignal } from './ecosystemSignal';
 import type { GisAuthService } from './gisAuth';
 
 export type SyncStateKind = 'idle' | 'syncing' | 'synced' | 'offline' | 'auth_required' | 'error';
@@ -496,6 +496,14 @@ export class SyncEngine {
         drive: this.drive,
         rootFolderId,
       });
+      await fetchActiveKalorieDirective({
+        auth: this.auth,
+        drive: this.drive,
+        rootFolderId,
+      });
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('eco-directives-updated'));
+      }
     } catch {
       // Never break diary sync due to background ecosystem signal publishing
     }

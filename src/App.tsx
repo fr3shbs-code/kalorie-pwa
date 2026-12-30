@@ -27,7 +27,12 @@ import { useSearch } from './hooks/useSearch';
 import { applyProductOverride } from './storage/catalogRepo';
 import { DEFAULT_APP_SETTINGS, DEFAULT_USER_PROFILE, nowDateAndTime } from './storage/diaryRepo';
 import type { AuthState } from './sync/gisAuth';
-import { buildKalorieSignal, saveLocalKalorieSignal } from './sync/ecosystemSignal';
+import {
+  buildKalorieSignal,
+  loadLocalKalorieDirective,
+  saveLocalKalorieSignal,
+  type KalorieHubDirective,
+} from './sync/ecosystemSignal';
 import type { SyncStatus } from './sync/syncEngine';
 import { BarcodeModal } from './ui/BarcodeModal';
 import { BottomBar, QuickAddMenuSheet } from './ui/BottomBar';
@@ -78,6 +83,8 @@ export const App: React.FC = () => {
   const [culinaryRef, setCulinaryRef] = useState<CulinaryReference | null>(null);
   const [authState, setAuthState] = useState<AuthState>(() => auth.getAuthState());
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(() => sync.getSyncStatus());
+  const [hubDirective, setHubDirective] = useState<KalorieHubDirective | null>(() => loadLocalKalorieDirective());
+  const [hubApplied, setHubApplied] = useState(true);
 
   // Non-destructive SW update banner
   const [swUpdateReg, setSwUpdateReg] = useState<ServiceWorkerRegistration | null>(null);
@@ -258,6 +265,35 @@ export const App: React.FC = () => {
         .sort((a, b) => a.consumedAtMs - b.consumedAtMs || a.createdAtMs - b.createdAtMs),
     [allEntries, activeDate],
   );
+
+  // Refresh Hub active directives whenever Drive sync completes or tab returns
+  useEffect(() => {
+    const refresh = () => setHubDirective(loadLocalKalorieDirective());
+    window.addEventListener('eco-directives-updated', refresh);
+    window.addEventListener('storage', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.removeEventListener('eco-directives-updated', refresh);
+      window.removeEventListener('storage', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, []);
+
+  const effectiveProfile = useMemo<UserProfile>(() => {
+    if (!hubDirective || !hubApplied || activeDate !== today) return profile;
+    const adjKcal = Math.max(1300, Math.round(profile.targets.kcal + hubDirective.kcalDelta));
+    const adjCarbs = Math.max(50, Math.round(profile.targets.carbs_g + hubDirective.carbsDeltaG));
+    const adjProtein = Math.max(profile.targets.protein_g, hubDirective.proteinFloorG || 0);
+    return {
+      ...profile,
+      targets: {
+        ...profile.targets,
+        kcal: adjKcal,
+        carbs_g: adjCarbs,
+        protein_g: adjProtein,
+      },
+    };
+  }, [profile, hubDirective, hubApplied, activeDate, today]);
 
   // Debounced local ecosystem signal snapshot (always keeps eco_signal_kalorie fresh)
   useEffect(() => {
@@ -716,9 +752,12 @@ export const App: React.FC = () => {
         today={today}
         isToday={activeDate === today}
         entries={dayEntries}
-        profile={profile}
+        profile={effectiveProfile}
         authState={authState}
         syncStatus={syncStatus}
+        hubDirective={activeDate === today ? hubDirective : null}
+        hubApplied={hubApplied}
+        onToggleHub={() => setHubApplied((v) => !v)}
         onShiftDate={(d) => switchActiveDate((cur) => shiftIsoDate(cur, d))}
         onSelectDate={(iso) => switchActiveDate(iso)}
         onJumpToday={() => switchActiveDate(today)}

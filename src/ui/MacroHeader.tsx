@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import type { ChronologicalLogEntry, MicroKey, UserProfile } from '../contracts/types';
 import { sumTotals } from '../engines/culinary/engine';
 import { EU_RWS, MICRO_LABELS_PL, microUnit } from '../engines/habits/habits';
+import type { KalorieHubDirective } from '../sync/ecosystemSignal';
 import type { AuthState } from '../sync/gisAuth';
 import type { SyncStatus } from '../sync/syncEngine';
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, SettingsIcon, TrendsIcon } from './Icons';
@@ -15,6 +16,9 @@ interface MacroHeaderProps {
   profile: UserProfile;
   authState: AuthState;
   syncStatus: SyncStatus;
+  hubDirective?: KalorieHubDirective | null;
+  hubApplied?: boolean;
+  onToggleHub?: () => void;
   onShiftDate: (deltaDays: number) => void;
   onSelectDate: (isoDate: string) => void;
   onJumpToday: () => void;
@@ -118,6 +122,9 @@ export const MacroHeader: React.FC<MacroHeaderProps> = ({
   profile,
   authState,
   syncStatus,
+  hubDirective,
+  hubApplied = true,
+  onToggleHub,
   onShiftDate,
   onSelectDate,
   onJumpToday,
@@ -289,6 +296,41 @@ export const MacroHeader: React.FC<MacroHeaderProps> = ({
             </div>
           </div>
         </button>
+
+        {hubDirective && (hubDirective.kcalDelta !== 0 || hubDirective.gentleMode || hubDirective.caffeineCutoffHour) && (
+          <button
+            type="button"
+            onClick={onToggleHub}
+            data-testid="hub-directive-chip"
+            style={{
+              marginTop: 8,
+              width: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              padding: '7px 12px',
+              borderRadius: 12,
+              border: '1px solid var(--eco-border)',
+              background: hubApplied ? 'var(--eco-accent-soft)' : 'var(--surface-2)',
+              color: hubApplied ? 'var(--eco-text)' : 'var(--text-muted)',
+              fontSize: 12,
+              fontWeight: 600,
+              cursor: 'pointer',
+              textAlign: 'left',
+            }}
+          >
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {hubDirective.gentleMode
+                ? 'Tryb łagodny (Hub)'
+                : `Hub: ${hubDirective.kcalDelta >= 0 ? `+${hubDirective.kcalDelta}` : hubDirective.kcalDelta} kcal`}
+              {hubDirective.caffeineCutoffHour ? ` · kofeina do ${hubDirective.caffeineCutoffHour}` : ''}
+            </span>
+            <span style={{ flexShrink: 0, color: 'var(--eco-accent)', fontWeight: 700 }}>
+              {hubApplied ? 'Aktywny' : 'Wył.'}
+            </span>
+          </button>
+        )}
       </header>
 
       {/* Bottom sheet for Micronutrients — keeps timeline full height! */}

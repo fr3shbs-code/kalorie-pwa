@@ -232,3 +232,109 @@ export async function publishKalorieSignal(opts: {
     publishInFlight = false;
   }
 }
+
+export const ACTIVE_DIRECTIVES_STORAGE_KEY = 'eco_active_directives';
+export const ACTIVE_DIRECTIVES_FILENAME = 'active-directives.json';
+const DIRECTIVE_MAX_AGE_MS = 36 * 60 * 60 * 1000;
+
+export interface KalorieHubDirective {
+  computedAtMs: number;
+  gentleMode: boolean;
+  kcalDelta: number;
+  carbsDeltaG: number;
+  proteinFloorG: number;
+  waterTargetL: number;
+  caffeineCutoffHour: string;
+  quickMealBoost: boolean;
+  budgetMealBoost: boolean;
+  banner: string;
+}
+
+export function parseKalorieDirective(raw: unknown, nowMs = Date.now()): KalorieHubDirective | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const root = raw as Record<string, unknown>;
+  const computedAtMs = typeof root.computedAtMs === 'number' && Number.isFinite(root.computedAtMs)
+    ? root.computedAtMs
+    : 0;
+  if (computedAtMs > 0 && nowMs - computedAtMs > DIRECTIVE_MAX_AGE_MS) return null;
+
+  const k = root.kalorie;
+  if (!k || typeof k !== 'object' || Array.isArray(k)) return null;
+  const ko = k as Record<string, unknown>;
+  const kcalDelta = typeof ko.kcalDelta === 'number' && Number.isFinite(ko.kcalDelta)
+    ? clamp(Math.round(ko.kcalDelta), -600, 900)
+    : 0;
+  const carbsDeltaG = typeof ko.carbsDeltaG === 'number' && Number.isFinite(ko.carbsDeltaG)
+    ? clamp(Math.round(ko.carbsDeltaG), -150, 200)
+    : 0;
+  const proteinFloorG = typeof ko.proteinFloorG === 'number' && Number.isFinite(ko.proteinFloorG)
+    ? clamp(Math.round(ko.proteinFloorG), 30, 350)
+    : 0;
+  const waterTargetL = typeof ko.waterTargetL === 'number' && Number.isFinite(ko.waterTargetL)
+    ? clamp(roundTo(ko.waterTargetL, 1), 1, 8)
+    : 2.5;
+
+  return {
+    computedAtMs: computedAtMs || nowMs,
+    gentleMode: Boolean(root.gentleMode),
+    kcalDelta,
+    carbsDeltaG,
+    proteinFloorG,
+    waterTargetL,
+    caffeineCutoffHour: typeof ko.caffeineCutoffHour === 'string' ? ko.caffeineCutoffHour : '',
+    quickMealBoost: Boolean(ko.quickMealBoost),
+    budgetMealBoost: Boolean(ko.budgetMealBoost),
+    banner: typeof ko.banner === 'string' ? ko.banner : '',
+  };
+}
+
+export function loadLocalKalorieDirective(nowMs = Date.now()): KalorieHubDirective | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(ACTIVE_DIRECTIVES_STORAGE_KEY);
+    if (!raw) return null;
+    return parseKalorieDirective(JSON.parse(raw), nowMs);
+  } catch {
+    return null;
+  }
+}
+
+let cachedCoreFolderId: string | null = null;
+let cachedDirectivesFileId: string | null = null;
+
+export async function fetchActiveKalorieDirective(opts: {
+  auth?: GisAuthService;
+  drive?: DriveApiClient;
+  rootFolderId?: string;
+}): Promise<KalorieHubDirective | null> {
+  if (!opts.auth || !opts.drive) return loadLocalKalorieDirective();
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return loadLocalKalorieDirective();
+  if (!opts.auth.getValidAccessToken()) return loadLocalKalorieDirective();
+
+  try {
+    if (!cachedCoreFolderId) {
+      const rootId = opts.rootFolderId ?? (await opts.drive.ensureFolder('PersonalEcosystem'));
+      cachedCoreFolderId = await opts.drive.ensureFolder('00_CORE', rootId);
+    }
+    if (!cachedDirectivesFileId) {
+      const meta = await opts.drive.findFile(ACTIVE_DIRECTIVES_FILENAME, cachedCoreFolderId);
+      if (!meta) return loadLocalKalorieDirective();
+      cachedDirectivesFileId = meta.id;
+    }
+    const raw = await opts.drive.downloadJson<unknown>(cachedDirectivesFileId);
+    const parsed = parseKalorieDirective(raw);
+    if (parsed && typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(ACTIVE_DIRECTIVES_STORAGE_KEY, JSON.stringify(raw));
+      } catch {
+        // ignore quota errors
+      }
+    }
+    return parsed ?? loadLocalKalorieDirective();
+  } catch {
+    cachedCoreFolderId = null;
+    cachedDirectivesFileId = null;
+    return loadLocalKalorieDirective();
+  }
+}
+
