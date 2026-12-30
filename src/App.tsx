@@ -924,7 +924,7 @@ export const App: React.FC = () => {
             className="search-input"
             type="search"
             enterKeyHint="search"
-            placeholder="Szukaj lub wpisz np. rostbef 250g na maśle..."
+            placeholder="Szukaj lub wpisz posiłek..."
             value={query}
             onFocus={() => setSearchFocused(true)}
             onChange={(e) => setQuery(e.target.value)}

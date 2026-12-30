@@ -802,7 +802,7 @@ button:active {
 
 .thumb-btn.primary {
   background: var(--eco-accent);
-  color: #052e16;
+  color: var(--eco-accent-ink);
   font-weight: 700;
   box-shadow: 0 6px 16px rgba(52, 211, 153, 0.28);
 }

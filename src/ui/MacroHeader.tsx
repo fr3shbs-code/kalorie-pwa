@@ -157,7 +157,7 @@ export const MacroHeader: React.FC<MacroHeaderProps> = ({
                 height: 30,
                 borderRadius: 10,
                 background: 'var(--eco-accent)',
-                color: '#052e16',
+                color: 'var(--eco-accent-ink)',
                 fontWeight: 800,
                 fontSize: 14,
                 display: 'inline-flex',
