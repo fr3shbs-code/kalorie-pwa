@@ -1,5 +1,5 @@
 /**
- * App-Shell Service Worker (v8).
+ * App-Shell Service Worker (v9).
  *
  * Caching policy (iPhone Safari PWA safe):
  *  - Navigation / HTML (index.html, /): NETWORK-FIRST (cache: 'no-cache'), falling back
@@ -12,9 +12,10 @@
  *    (those shards are managed by IndexedDB with explicit 80 MB LRU eviction).
  *  - NetworkOnly for Google Identity Services, Google Drive API, and OpenFoodFacts live API.
  */
-const CACHE_NAME = 'kalorie-shell-v8';
+const CACHE_NAME = 'kalorie-shell-v9';
 const BASE = new URL('./', self.registration.scope).pathname;
 const PRECACHE_URLS = [
+  `${BASE}index.html`,
   `${BASE}manifest.json`,
   `${BASE}wasm/zxing_reader.wasm`,
   `${BASE}catalog/catalog-manifest.json`,
@@ -83,7 +84,20 @@ self.addEventListener('fetch', (event) => {
           }
           return res;
         })
-        .catch(() => caches.match(req).then((c) => c || caches.match(`${BASE}index.html`))),
+        .catch(() =>
+          caches
+            .match(req)
+            .then((c) => c || caches.match(`${BASE}index.html`))
+            .then(
+              (c) =>
+                c ||
+                new Response('Brak połączenia z internetem', {
+                  status: 503,
+                  statusText: 'Service Unavailable',
+                  headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+                }),
+            ),
+        ),
     );
     return;
   }
@@ -99,7 +113,14 @@ self.addEventListener('fetch', (event) => {
           }
           return res;
         })
-        .catch(() => cached);
+        .catch(
+          () =>
+            cached ||
+            new Response('', {
+              status: 503,
+              statusText: 'Service Unavailable',
+            }),
+        );
       return cached || net;
     }),
   );

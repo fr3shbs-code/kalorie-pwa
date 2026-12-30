@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import type { ChronologicalLogEntry } from '../../contracts/types';
+import { nowDateAndTime } from '../../storage/diaryRepo';
 import { CloseIcon } from '../Icons';
 import { parseFlexNum } from './utils';
 
 export const EntryEditSheet: React.FC<{
   entry: ChronologicalLogEntry;
+  today?: string;
   onClose: () => void;
   onUpdate: (
     entryId: string,
@@ -23,7 +25,8 @@ export const EntryEditSheet: React.FC<{
   ) => Promise<void> | void;
   onDuplicate: (entry: ChronologicalLogEntry) => void;
   onDelete: (entry: ChronologicalLogEntry) => void;
-}> = ({ entry, onClose, onUpdate, onDuplicate, onDelete }) => {
+}> = ({ entry, today, onClose, onUpdate, onDuplicate, onDelete }) => {
+  const maxDate = today ?? nowDateAndTime().date;
   const [date, setDate] = useState(entry.date);
   const [time, setTime] = useState(entry.time);
   const [weightStr, setWeightStr] = useState(String(Math.round(entry.eaten_weight_g)));
@@ -34,6 +37,7 @@ export const EntryEditSheet: React.FC<{
   const [note, setNote] = useState(entry.note ?? '');
   const [saving, setSaving] = useState(false);
   const weightDirtyRef = React.useRef(false);
+  const macrosDirtyRef = React.useRef(false);
 
   const parseDec = (s: string, fallback: number) => {
     const v = parseFlexNum(s);
@@ -65,16 +69,17 @@ export const EntryEditSheet: React.FC<{
     setSaving(true);
     try {
       const weightChanged = weightDirtyRef.current;
+      const macrosChanged = weightChanged || macrosDirtyRef.current;
       const newW = weightChanged ? Math.max(1, parseDec(weightStr, entry.eaten_weight_g)) : entry.eaten_weight_g;
       const scaleFactor = weightChanged && entry.eaten_weight_g > 0 ? newW / entry.eaten_weight_g : 1;
       await onUpdate(entry.entry_id, {
         date: date || entry.date,
-        time,
+        time: time || entry.time,
         weightG: newW,
-        kcal: parseDec(kcalStr, entry.totals.kcal),
-        protein_g: parseDec(pStr, entry.totals.protein_g),
-        carbs_g: parseDec(cStr, entry.totals.carbs_g),
-        fat_g: parseDec(fStr, entry.totals.fat_g),
+        kcal: macrosChanged ? parseDec(kcalStr, entry.totals.kcal) : entry.totals.kcal,
+        protein_g: macrosChanged ? parseDec(pStr, entry.totals.protein_g) : entry.totals.protein_g,
+        carbs_g: macrosChanged ? parseDec(cStr, entry.totals.carbs_g) : entry.totals.carbs_g,
+        fat_g: macrosChanged ? parseDec(fStr, entry.totals.fat_g) : entry.totals.fat_g,
         scaleFactor,
         weightChanged,
         note: note.trim() || undefined,
@@ -98,7 +103,7 @@ export const EntryEditSheet: React.FC<{
           <div className="grid-2">
             <div className="field">
               <label>Data</label>
-              <input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} data-testid="edit-entry-date" />
+              <input className="input" type="date" value={date} max={maxDate} onChange={(e) => setDate(e.target.value)} data-testid="edit-entry-date" />
             </div>
             <div className="field">
               <label>Godzina</label>
@@ -121,19 +126,19 @@ export const EntryEditSheet: React.FC<{
           <div className="grid-2">
             <div className="field">
               <label>Kalorie (kcal)</label>
-              <input className="input" inputMode="decimal" value={kcalStr} onChange={(e) => setKcalStr(e.target.value)} data-testid="edit-entry-kcal" />
+              <input className="input" inputMode="decimal" value={kcalStr} onChange={(e) => { macrosDirtyRef.current = true; setKcalStr(e.target.value); }} data-testid="edit-entry-kcal" />
             </div>
             <div className="field">
               <label>Białko (g)</label>
-              <input className="input" inputMode="decimal" value={pStr} onChange={(e) => setPStr(e.target.value)} data-testid="edit-entry-protein" />
+              <input className="input" inputMode="decimal" value={pStr} onChange={(e) => { macrosDirtyRef.current = true; setPStr(e.target.value); }} data-testid="edit-entry-protein" />
             </div>
             <div className="field">
               <label>Węglowodany (g)</label>
-              <input className="input" inputMode="decimal" value={cStr} onChange={(e) => setCStr(e.target.value)} data-testid="edit-entry-carbs" />
+              <input className="input" inputMode="decimal" value={cStr} onChange={(e) => { macrosDirtyRef.current = true; setCStr(e.target.value); }} data-testid="edit-entry-carbs" />
             </div>
             <div className="field">
               <label>Tłuszcze (g)</label>
-              <input className="input" inputMode="decimal" value={fStr} onChange={(e) => setFStr(e.target.value)} data-testid="edit-entry-fat" />
+              <input className="input" inputMode="decimal" value={fStr} onChange={(e) => { macrosDirtyRef.current = true; setFStr(e.target.value); }} data-testid="edit-entry-fat" />
             </div>
           </div>
 

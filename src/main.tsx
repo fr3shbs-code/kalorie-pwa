@@ -37,6 +37,13 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
           });
         });
         void reg.update().catch(() => {});
+        const triggerUpdate = () => {
+          if (navigator.onLine) void reg.update().catch(() => {});
+        };
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') triggerUpdate();
+        });
+        window.addEventListener('online', triggerUpdate);
       })
       .catch(() => {});
   });

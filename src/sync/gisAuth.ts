@@ -16,6 +16,7 @@ export const TOKEN_EXPIRY_BUFFER_MS = 5 * 60 * 1000;
 const SESSION_KEY = 'kalorie_gis_session_v1';
 const CONNECTED_KEY = 'kalorie_gis_connected_v1';
 const CLIENT_ID_KEY = 'kalorie_gis_client_id_v1';
+const ECO_DRIVE_TOKEN_KEY = 'eco_drive_access_token';
 
 export interface GisTokenResponse {
   access_token?: string;
@@ -121,11 +122,14 @@ export class GisAuthService {
         this.cachedAccessToken = parsed.token;
         this.tokenExpiryTime = parsed.expiresAtMs;
         this.status = 'signed_in';
+        safeSetStorage(ECO_DRIVE_TOKEN_KEY, parsed.token);
       } else {
         safeRemoveStorage(SESSION_KEY);
+        safeRemoveStorage(ECO_DRIVE_TOKEN_KEY);
       }
     } catch {
       safeRemoveStorage(SESSION_KEY);
+      safeRemoveStorage(ECO_DRIVE_TOKEN_KEY);
     }
   }
 
@@ -134,8 +138,10 @@ export class GisAuthService {
     if (this.cachedAccessToken && this.tokenExpiryTime > Date.now()) {
       safeSetStorage(SESSION_KEY, JSON.stringify({ token: this.cachedAccessToken, expiresAtMs: this.tokenExpiryTime }));
       safeSetStorage(CONNECTED_KEY, '1');
+      safeSetStorage(ECO_DRIVE_TOKEN_KEY, this.cachedAccessToken);
     } else {
       safeRemoveStorage(SESSION_KEY);
+      safeRemoveStorage(ECO_DRIVE_TOKEN_KEY);
     }
   }
 
@@ -158,7 +164,10 @@ export class GisAuthService {
     if (this.cachedAccessToken && Date.now() >= this.tokenExpiryTime - TOKEN_EXPIRY_BUFFER_MS) {
       this.cachedAccessToken = null;
       this.tokenExpiryTime = 0;
-      if (this.persistSession) safeRemoveStorage(SESSION_KEY);
+      if (this.persistSession) {
+        safeRemoveStorage(SESSION_KEY);
+        safeRemoveStorage(ECO_DRIVE_TOKEN_KEY);
+      }
       this.status = 'expired';
     }
     return {
@@ -183,7 +192,10 @@ export class GisAuthService {
     if (!trimmed) {
       this.cachedAccessToken = null;
       this.tokenExpiryTime = 0;
-      if (this.persistSession) safeRemoveStorage(SESSION_KEY);
+      if (this.persistSession) {
+        safeRemoveStorage(SESSION_KEY);
+        safeRemoveStorage(ECO_DRIVE_TOKEN_KEY);
+      }
       this.status = 'unconfigured';
       this.emit();
       return false;
@@ -359,7 +371,10 @@ export class GisAuthService {
     if (Date.now() >= this.tokenExpiryTime - TOKEN_EXPIRY_BUFFER_MS) {
       this.cachedAccessToken = null;
       this.tokenExpiryTime = 0;
-      if (this.persistSession) safeRemoveStorage(SESSION_KEY);
+      if (this.persistSession) {
+        safeRemoveStorage(SESSION_KEY);
+        safeRemoveStorage(ECO_DRIVE_TOKEN_KEY);
+      }
       this.status = 'expired';
       this.emit();
       return true;
@@ -387,7 +402,10 @@ export class GisAuthService {
   clearAccessToken(reason = 'Sesja Google wygasła. Kliknij „Połącz Drive”, aby odświeżyć.'): void {
     this.cachedAccessToken = null;
     this.tokenExpiryTime = 0;
-    if (this.persistSession) safeRemoveStorage(SESSION_KEY);
+    if (this.persistSession) {
+      safeRemoveStorage(SESSION_KEY);
+      safeRemoveStorage(ECO_DRIVE_TOKEN_KEY);
+    }
     this.status = this.clientId ? 'expired' : 'unconfigured';
     this.errorMessage = reason;
     this.emit();
@@ -400,6 +418,7 @@ export class GisAuthService {
     if (this.persistSession) {
       safeRemoveStorage(SESSION_KEY);
       safeRemoveStorage(CONNECTED_KEY);
+      safeRemoveStorage(ECO_DRIVE_TOKEN_KEY);
     }
     this.status = this.clientId ? 'signed_out' : 'unconfigured';
     this.errorMessage = null;

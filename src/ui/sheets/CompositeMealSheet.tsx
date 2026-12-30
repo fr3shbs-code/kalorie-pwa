@@ -17,7 +17,22 @@ export const CompositeMealSheet: React.FC<{
   const [name, setName] = useState('');
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<{ id: string; n: string; d: string; k: number }[]>([]);
-  const [ingredients, setIngredients] = useState<Array<CompositeMealIngredient & { gramsStr?: string }>>([]);
+  const [ingredients, setIngredients] = useState<Array<CompositeMealIngredient & { gramsStr?: string; _uid: string }>>([]);
+  const [saving, setSaving] = useState(false);
+  const uidRef = React.useRef(1);
+  const nextUid = () => `ing_${uidRef.current++}`;
+
+  const ZERO_TOTALS: CompositeMealIngredient['totals'] = {
+    kcal: 0,
+    protein_g: 0,
+    carbs_g: 0,
+    sugars_g: 0,
+    fiber_g: 0,
+    fat_g: 0,
+    saturated_fat_g: 0,
+    salt_g: 0,
+    micros: {},
+  };
 
   useEffect(() => {
     let cancel = false;
@@ -40,46 +55,61 @@ export const CompositeMealSheet: React.FC<{
     if (!found) return;
     const grams = found.product.common_portions[0]?.grams ?? 100;
     const totals = scaleProduct(found.product, grams);
-    setIngredients((prev) => [...prev, { product_id: found.product.product_id, name: found.product.name, grams, gramsStr: String(grams), totals }]);
+    setIngredients((prev) => [
+      ...prev,
+      { product_id: found.product.product_id, name: found.product.name, grams, gramsStr: String(grams), totals, _uid: nextUid() },
+    ]);
     setQuery('');
     setHits([]);
   };
 
-  const updateIngGrams = async (idx: number, rawStr: string) => {
-    const cur = ingredients[idx];
-    setIngredients((prev) => prev.map((it, i) => (i === idx ? { ...it, gramsStr: rawStr } : it)));
+  const updateIngGrams = async (uid: string, productId: string, rawStr: string) => {
     const parsed = parseFlexNum(rawStr);
-    if (!Number.isFinite(parsed) || parsed <= 0) return;
-    const found = await catalog.getProductById(cur.product_id);
+    if (!rawStr.trim() || !Number.isFinite(parsed) || parsed <= 0) {
+      setIngredients((prev) =>
+        prev.map((it) => (it._uid === uid ? { ...it, gramsStr: rawStr, grams: 0, totals: ZERO_TOTALS } : it)),
+      );
+      return;
+    }
+    setIngredients((prev) => prev.map((it) => (it._uid === uid ? { ...it, gramsStr: rawStr } : it)));
+    const found = await catalog.getProductById(productId);
     if (!found) return;
     const totals = scaleProduct(found.product, parsed);
-    setIngredients((prev) => prev.map((it, i) => (i === idx ? { ...it, grams: parsed, totals } : it)));
+    setIngredients((prev) =>
+      prev.map((it) => (it._uid === uid && it.gramsStr === rawStr ? { ...it, grams: parsed, totals } : it)),
+    );
   };
 
   const startEdit = (m: CompositeMeal) => {
     setEditingMealId(m.meal_id);
     setName(m.name);
-    setIngredients(m.ingredients.map((ing) => ({ ...ing, gramsStr: String(ing.grams) })));
+    setIngredients(m.ingredients.map((ing) => ({ ...ing, gramsStr: String(ing.grams), _uid: nextUid() })));
   };
 
   const totalTotals = sumTotals(ingredients.map((i) => i.totals));
   const totalWeight = ingredients.reduce((s, i) => s + i.grams, 0);
 
   const handleSave = async () => {
-    if (!name.trim() || !ingredients.length) return;
-    await onSaveMeal({
-      meal_id: editingMealId ?? undefined,
-      name: name.trim(),
-      ingredients: ingredients.map(({ gramsStr: _gs, ...rest }) => {
-        void _gs;
-        return rest;
-      }),
-      total_weight_g: Math.round(totalWeight),
-      totals: totalTotals,
-    });
-    setEditingMealId(null);
-    setName('');
-    setIngredients([]);
+    if (saving || !name.trim() || !ingredients.length) return;
+    setSaving(true);
+    try {
+      await onSaveMeal({
+        meal_id: editingMealId ?? undefined,
+        name: name.trim(),
+        ingredients: ingredients.map(({ gramsStr: _gs, _uid: _u, ...rest }) => {
+          void _gs;
+          void _u;
+          return rest;
+        }),
+        total_weight_g: Math.round(totalWeight),
+        totals: totalTotals,
+      });
+      setEditingMealId(null);
+      setName('');
+      setIngredients([]);
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -173,8 +203,8 @@ export const CompositeMealSheet: React.FC<{
             ))}
           </div>
 
-          {ingredients.map((ing, idx) => (
-            <div key={`${ing.product_id}-${idx}`} className="stat-card" style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+          {ingredients.map((ing) => (
+            <div key={ing._uid} className="stat-card" style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 13, fontWeight: 600 }}>{ing.name}</div>
                 <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{Math.round(ing.totals.kcal)} kcal</div>
@@ -184,12 +214,12 @@ export const CompositeMealSheet: React.FC<{
                 style={{ width: 84, minHeight: 38, textAlign: 'right' }}
                 inputMode="decimal"
                 value={ing.gramsStr ?? String(ing.grams)}
-                onChange={(e) => void updateIngGrams(idx, e.target.value)}
+                onChange={(e) => void updateIngGrams(ing._uid, ing.product_id, e.target.value)}
               />
               <button
                 type="button"
                 className="btn btn-danger btn-sm"
-                onClick={() => setIngredients((prev) => prev.filter((_, i) => i !== idx))}
+                onClick={() => setIngredients((prev) => prev.filter((it) => it._uid !== ing._uid))}
               >
                 ×
               </button>
@@ -205,8 +235,13 @@ export const CompositeMealSheet: React.FC<{
             </div>
           )}
 
-          <button type="button" className="btn btn-primary" disabled={!name.trim() || !ingredients.length} onClick={() => void handleSave()}>
-            {editingMealId ? 'Zapisz zmiany w posiłku' : 'Zapisz posiłek'}
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={saving || !name.trim() || !ingredients.length}
+            onClick={() => void handleSave()}
+          >
+            {saving ? 'Zapisywanie...' : editingMealId ? 'Zapisz zmiany w posiłku' : 'Zapisz posiłek'}
           </button>
         </div>
       </div>

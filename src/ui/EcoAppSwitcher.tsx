@@ -19,34 +19,61 @@ const ECO_APPS: Array<{
 
 const THEME_KEY = 'eco_theme';
 
+function safeGetStorage(key: string): string | null {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null;
+  } catch {
+    return null;
+  }
+}
+
+function safeSetStorage(key: string, val: string): void {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(key, val);
+  } catch {
+    // ignore storage errors in private/restricted mode
+  }
+}
+
+function syncThemeColorMeta(theme: 'light' | 'dark'): void {
+  if (typeof document === 'undefined') return;
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (meta) {
+    meta.content = theme === 'dark' ? '#0a0c10' : '#F3F5F8';
+  }
+}
+
 export function initEcosystemTheme(appKey: EcoAppKey): void {
   if (typeof document === 'undefined') return;
   document.documentElement.dataset.app = appKey;
-  const saved = localStorage.getItem(THEME_KEY);
-  document.documentElement.dataset.theme = saved === 'light' ? 'light' : 'dark';
+  const saved = safeGetStorage(THEME_KEY);
+  const theme: 'light' | 'dark' = saved === 'dark' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = theme;
+  syncThemeColorMeta(theme);
 }
 
 export const EcoAppSwitcher: React.FC<{ currentApp: EcoAppKey }> = ({ currentApp }) => {
   const [open, setOpen] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'light'>(() =>
-    typeof document !== 'undefined' && document.documentElement.dataset.theme === 'light' ? 'light' : 'dark',
+    typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
   );
   const wrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
-    const onOutside = (e: MouseEvent) => {
+    const onOutside = (e: PointerEvent) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
     };
-    document.addEventListener('mousedown', onOutside);
-    return () => document.removeEventListener('mousedown', onOutside);
+    document.addEventListener('pointerdown', onOutside);
+    return () => document.removeEventListener('pointerdown', onOutside);
   }, [open]);
 
   const toggleTheme = () => {
     const next = theme === 'dark' ? 'light' : 'dark';
     setTheme(next);
     document.documentElement.dataset.theme = next;
-    localStorage.setItem(THEME_KEY, next);
+    syncThemeColorMeta(next);
+    safeSetStorage(THEME_KEY, next);
   };
 
   return (
@@ -55,18 +82,21 @@ export const EcoAppSwitcher: React.FC<{ currentApp: EcoAppKey }> = ({ currentApp
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-label="Przełącz aplikację ekosystemu"
+        aria-expanded={open}
+        aria-haspopup="menu"
         title="Aplikacje PersonalEcosystem"
         style={{
-          width: 34,
-          height: 34,
+          width: 40,
+          height: 40,
           borderRadius: 9999,
           border: '1px solid var(--eco-border)',
-          background: 'var(--eco-surface-elevated)',
+          background: 'var(--eco-surface)',
           color: 'var(--eco-text)',
           display: 'inline-flex',
           alignItems: 'center',
           justifyContent: 'center',
           cursor: 'pointer',
+          boxShadow: 'var(--eco-shadow-card)',
         }}
       >
         <span className="eco-waffle-grid" aria-hidden="true">
@@ -81,15 +111,15 @@ export const EcoAppSwitcher: React.FC<{ currentApp: EcoAppKey }> = ({ currentApp
           role="menu"
           style={{
             position: 'absolute',
-            top: 42,
+            top: 48,
             right: 0,
             zIndex: 90,
-            width: 236,
+            width: 240,
             padding: 12,
             borderRadius: 20,
             background: 'var(--eco-surface)',
             border: '1px solid var(--eco-border-strong)',
-            boxShadow: '0 18px 42px rgba(0,0,0,0.45)',
+            boxShadow: 'var(--eco-shadow-nav)',
           }}
         >
           <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--eco-text-secondary)', marginBottom: 8 }}>
@@ -98,7 +128,7 @@ export const EcoAppSwitcher: React.FC<{ currentApp: EcoAppKey }> = ({ currentApp
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
             {ECO_APPS.map((app) => {
               const isCurrent = app.key === currentApp;
-              const url = (typeof localStorage !== 'undefined' && localStorage.getItem(app.urlStorageKey)) || app.defaultUrl;
+              const url = safeGetStorage(app.urlStorageKey) || app.defaultUrl;
               return (
                 <button
                   key={app.key}
@@ -148,8 +178,8 @@ export const EcoAppSwitcher: React.FC<{ currentApp: EcoAppKey }> = ({ currentApp
             style={{
               marginTop: 8,
               width: '100%',
-              padding: '7px 10px',
-              borderRadius: 12,
+              padding: '8px 10px',
+              borderRadius: 9999,
               border: '1px solid var(--eco-border)',
               background: 'var(--eco-surface-elevated)',
               color: 'var(--eco-text)',

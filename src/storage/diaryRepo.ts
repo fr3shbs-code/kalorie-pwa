@@ -47,9 +47,16 @@ export function generateUuid(): string {
 }
 
 export function dateTimeToMs(date: string, time: string): number {
-  const [y, m, d] = date.split('-').map(Number);
-  const [hh, mm] = time.split(':').map(Number);
-  return new Date(y, m - 1, d, hh, mm, 0, 0).getTime();
+  const dm = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec((date ?? '').trim());
+  if (!dm) return Date.now();
+  const y = Number(dm[1]);
+  const m = Number(dm[2]);
+  const d = Number(dm[3]);
+  const tm = /^(\d{1,2}):(\d{1,2})$/.exec((time ?? '').trim());
+  const hh = tm ? Math.min(23, Math.max(0, Number(tm[1]))) : 12;
+  const mm = tm ? Math.min(59, Math.max(0, Number(tm[2]))) : 0;
+  const ms = new Date(y, m - 1, d, hh, mm, 0, 0).getTime();
+  return Number.isFinite(ms) ? ms : Date.now();
 }
 
 export function nowDateAndTime(now = new Date()): { date: string; time: string } {

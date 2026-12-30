@@ -151,7 +151,14 @@ export const SettingsSheet: React.FC<{
     }
   };
 
+  const [updateMsg, setUpdateMsg] = useState<string | null>(null);
+
   const handleForceAppUpdate = async () => {
+    setUpdateMsg(null);
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setUpdateMsg('Brak połączenia z internetem — nie można odświeżyć aplikacji offline.');
+      return;
+    }
     try {
       if ('caches' in window) {
         const keys = await caches.keys();
@@ -159,10 +166,25 @@ export const SettingsSheet: React.FC<{
       }
       if ('serviceWorker' in navigator) {
         const regs = await navigator.serviceWorker.getRegistrations();
-        await Promise.all(regs.map((r) => r.update()));
+        await Promise.all(regs.map((r) => r.update().catch(() => undefined)));
+        const waitingReg = regs.find((r) => r.waiting);
+        if (waitingReg?.waiting) {
+          let reloaded = false;
+          const reloadOnce = () => {
+            if (reloaded) return;
+            reloaded = true;
+            window.location.reload();
+          };
+          (window as { __kalorieUserSwReload?: boolean }).__kalorieUserSwReload = true;
+          navigator.serviceWorker.addEventListener('controllerchange', reloadOnce, { once: true });
+          waitingReg.waiting.postMessage({ type: 'SKIP_WAITING' });
+          setTimeout(reloadOnce, 2500);
+          return;
+        }
       }
-    } finally {
       window.location.reload();
+    } catch (err) {
+      setUpdateMsg(`Nie udało się odświeżyć: ${err instanceof Error ? err.message : String(err)}`);
     }
   };
 
@@ -198,7 +220,7 @@ export const SettingsSheet: React.FC<{
         <div className="sheet-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <h2 className="sheet-title">Ustawienia</h2>
-            <span className="badge" data-testid="app-version-badge">v8</span>
+            <span className="badge" data-testid="app-version-badge">v9</span>
           </div>
           <button type="button" className="icon-btn icon-btn-sheet" aria-label="Zamknij" onClick={onClose}>
             <CloseIcon />
@@ -476,6 +498,7 @@ export const SettingsSheet: React.FC<{
                   <span>
                     IndexedDB cache: <strong>{(memStats.idbShardBytes / 1024).toFixed(0)} KB</strong> / {(memStats.maxIdbBytes / 1024 / 1024).toFixed(0)} MB ({memStats.idbShardCount} shardów)
                   </span>
+                  {updateMsg && <div className="alert-box danger" style={{ marginTop: 4 }}>{updateMsg}</div>}
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"

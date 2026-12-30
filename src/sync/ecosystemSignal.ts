@@ -11,6 +11,13 @@ import type { GisAuthService } from './gisAuth';
 export const KALORIE_SIGNAL_STORAGE_KEY = 'eco_signal_kalorie';
 export const KALORIE_SIGNAL_FILENAME = 'kalorie.json';
 
+export interface TopFoodHabit {
+  name: string;
+  timesPerWeek: number;
+  productId?: string | null;
+  ean?: string | null;
+}
+
 export interface KalorieSignal {
   schemaVersion: '2.0.0';
   producer: 'kalorie-pwa';
@@ -32,10 +39,30 @@ export interface KalorieSignal {
   microDeficits: string[];
   avgKcal7d: number | null;
   avgProtein7d: number | null;
-  topFoods: string[];
+  topFoods: TopFoodHabit[];
 }
 
-const PURE_DRINK_IDS = new Set(['sys_water', 'quick_water', 'sys_caffeine', 'quick_caffeine']);
+const PURE_DRINK_IDS = new Set([
+  'sys_water',
+  'quick_water',
+  'sys_caffeine',
+  'quick_caffeine',
+  'pl_woda',
+  'pl_kawa_czarna',
+  'pl_herbata',
+]);
+
+const DRINK_NAME_RE =
+  /\b(woda|wody|kawa|kawy|espresso|latte|cappuccino|americano|herbata|herbaty|napar|izotonik|sok|kompot|koktajl|mleko|cola|zero)\b/i;
+
+function isSignalDrinkEntry(e: ChronologicalLogEntry): boolean {
+  return PURE_DRINK_IDS.has(e.product_id) || DRINK_NAME_RE.test(e.name);
+}
+
+function clamp(val: number, min: number, max: number): number {
+  if (!Number.isFinite(val)) return min;
+  return Math.min(max, Math.max(min, val));
+}
 
 function roundTo(val: number, decimals: number): number {
   const f = Math.pow(10, decimals);
@@ -77,9 +104,13 @@ export function buildKalorieSignal(opts: {
   const totals = sumTotals(dayEntries.map((e) => e.totals));
   const consumption = computeConsumptionProfile(activeAll, opts.profile, nowMs);
 
+  let drunkWaterMl = 0;
   let lastCaffeineHour: number | null = null;
   let lastMealHour: number | null = null;
   for (const e of dayEntries) {
+    if (isSignalDrinkEntry(e)) {
+      drunkWaterMl += e.totals.micros.water_g ?? 0;
+    }
     const h = entryHour(e);
     if (h === null) continue;
     const isCaffeine =
@@ -95,22 +126,44 @@ export function buildKalorieSignal(opts: {
     }
   }
 
+  // Compute 30-day counts & EAN map for accurate TopFoodHabit objects
+  const since30d = nowMs - 30 * 86_400_000;
+  const recentCounts = new Map<string, number>();
+  const eanByPid = new Map<string, string>();
+  for (const e of activeAll) {
+    if (e.ean && !eanByPid.has(e.product_id)) eanByPid.set(e.product_id, e.ean);
+    if (e.consumedAtMs >= since30d && e.consumedAtMs <= nowMs) {
+      recentCounts.set(e.product_id, (recentCounts.get(e.product_id) ?? 0) + 1);
+    }
+  }
+
+  const topFoods: TopFoodHabit[] = consumption.topProducts.slice(0, 8).map((p) => {
+    const count30 = recentCounts.get(p.product_id) ?? 0;
+    const timesPerWeek = clamp(roundTo((count30 / 30) * 7, 1), 0, 50);
+    return {
+      name: p.name,
+      timesPerWeek,
+      productId: p.product_id,
+      ean: eanByPid.get(p.product_id) ?? null,
+    };
+  });
+
   return {
     schemaVersion: '2.0.0',
     producer: 'kalorie-pwa',
     date: opts.date,
     updatedAtMs: nowMs,
     ttlHours: 18,
-    kcalConsumed: Math.round(totals.kcal),
-    baseKcalGoal: Math.round(opts.profile.targets.kcal),
-    proteinG: roundTo(totals.protein_g, 1),
-    baseProteinGoal: Math.round(opts.profile.targets.protein_g),
-    carbsG: roundTo(totals.carbs_g, 1),
-    fatG: roundTo(totals.fat_g, 1),
-    fiberG: roundTo(totals.fiber_g, 1),
-    waterL: roundTo((totals.micros.water_g ?? 0) / 1000, 2),
-    baseWaterL: roundTo(opts.profile.targets.water_ml / 1000, 2),
-    caffeineMg: Math.round(totals.micros.caffeine_mg ?? 0),
+    kcalConsumed: Math.max(0, Math.round(totals.kcal)),
+    baseKcalGoal: clamp(Math.round(opts.profile.targets.kcal), 800, 8000),
+    proteinG: Math.max(0, roundTo(totals.protein_g, 1)),
+    baseProteinGoal: clamp(Math.round(opts.profile.targets.protein_g), 30, 400),
+    carbsG: Math.max(0, roundTo(totals.carbs_g, 1)),
+    fatG: Math.max(0, roundTo(totals.fat_g, 1)),
+    fiberG: Math.max(0, roundTo(totals.fiber_g, 1)),
+    waterL: clamp(roundTo(drunkWaterMl / 1000, 2), 0, 20),
+    baseWaterL: clamp(roundTo(opts.profile.targets.water_ml / 1000, 2), 0.5, 10),
+    caffeineMg: clamp(Math.round(totals.micros.caffeine_mg ?? 0), 0, 2000),
     lastCaffeineHour,
     lastMealHour,
     microDeficits: consumption.alerts
@@ -119,7 +172,7 @@ export function buildKalorieSignal(opts: {
       .slice(0, 12),
     avgKcal7d: consumption.days7.avg ? Math.round(consumption.days7.avg.kcal) : null,
     avgProtein7d: consumption.days7.avg ? roundTo(consumption.days7.avg.protein_g, 1) : null,
-    topFoods: consumption.topProducts.slice(0, 8).map((p) => p.name),
+    topFoods,
   };
 }
 

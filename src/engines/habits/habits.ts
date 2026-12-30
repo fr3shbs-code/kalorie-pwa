@@ -309,7 +309,8 @@ export function buildBaskets(logs: ChronologicalLogEntry[], windowMs = COOCCURRE
 }
 
 export function computeCoOccurrenceRules(logs: ChronologicalLogEntry[]): CoOccurrenceRule[] {
-  const baskets = buildBaskets(logs);
+  const foodLogs = logs.filter((e) => !isNonFoodHabitId(e.product_id));
+  const baskets = buildBaskets(foodLogs);
   const n = baskets.length;
   if (!n) return [];
   const single = new Map<string, number>();
@@ -481,7 +482,7 @@ export function computeConsumptionProfile(
         });
       }
     }
-    if (profile) {
+    if (profile && profile.targets.protein_g > 0) {
       const p = w.avg.protein_g;
       const pct = (p / profile.targets.protein_g) * 100;
       if (pct < threshold) {
@@ -490,10 +491,14 @@ export function computeConsumptionProfile(
     }
     const naMax = profile?.targets.sodium_max_mg ?? 2000;
     const na = w.avg.micros.sodium_mg ?? 0;
-    if (na > naMax) alerts.push({ key: 'sodium_mg', label: 'Sód', kind: 'excess', averagePerDay: Math.round(na), reference: naMax, percent: Math.round((na / naMax) * 100), window });
+    if (naMax > 0 && na > naMax) {
+      alerts.push({ key: 'sodium_mg', label: 'Sód', kind: 'excess', averagePerDay: Math.round(na), reference: naMax, percent: Math.round((na / naMax) * 100), window });
+    }
     const cafMax = profile?.targets.caffeine_max_mg ?? 400;
     const caf = w.avg.micros.caffeine_mg ?? 0;
-    if (caf > cafMax) alerts.push({ key: 'caffeine_mg', label: 'Kofeina', kind: 'excess', averagePerDay: Math.round(caf), reference: cafMax, percent: Math.round((caf / cafMax) * 100), window });
+    if (cafMax > 0 && caf > cafMax) {
+      alerts.push({ key: 'caffeine_mg', label: 'Kofeina', kind: 'excess', averagePerDay: Math.round(caf), reference: cafMax, percent: Math.round((caf / cafMax) * 100), window });
+    }
   };
   evalWindow(days7, 7, 70);
   evalWindow(days30, 30, 75);

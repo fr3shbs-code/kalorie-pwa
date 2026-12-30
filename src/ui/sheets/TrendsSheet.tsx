@@ -99,9 +99,9 @@ export const TrendsSheet: React.FC<{
             <div>
               <div className="micro-section-title">Udział sklepów (30 dni)</div>
               <div className="pill-wrap">
-                {storeEntries.map(([store, count]) => (
+                {storeEntries.map(([store, sharePct]) => (
                   <span key={store} className="badge store">
-                    {store} · {count}×
+                    {store} · {sharePct}%
                   </span>
                 ))}
               </div>

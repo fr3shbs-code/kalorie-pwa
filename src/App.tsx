@@ -93,6 +93,7 @@ export const App: React.FC = () => {
   // Last logged product ID for instant 15-min co-occurrence suggestion chip
   const [justLoggedProductId, setJustLoggedProductId] = useState<string | null>(null);
   const oneTapInFlightRef = useRef(false);
+  const loadedRef = useRef(false);
 
   // Undo toast queue for swipe-delete (with proper timer ref cleanup)
   const [undoToasts, setUndoToasts] = useState<ChronologicalLogEntry[]>([]);
@@ -232,6 +233,7 @@ export const App: React.FC = () => {
 
   // Debounced local ecosystem signal snapshot (always keeps eco_signal_kalorie fresh)
   useEffect(() => {
+    if (!loadedRef.current) return;
     const t = setTimeout(() => {
       const signal = buildKalorieSignal({ date: today, allEntries, profile, nowMs: Date.now() });
       saveLocalKalorieSignal(signal);
@@ -861,7 +863,14 @@ export const App: React.FC = () => {
               product_id: entryPid,
               ean: null,
               name,
-              brand: `${ingredients.length} składników`,
+              brand: `${ingredients.length} ${(() => {
+                const n = ingredients.length;
+                const mod10 = n % 10;
+                const mod100 = n % 100;
+                if (n === 1) return 'składnik';
+                if (mod10 >= 2 && mod10 <= 4 && !(mod100 >= 12 && mod100 <= 14)) return 'składniki';
+                return 'składników';
+              })()}`,
               store: null,
               entered_weight_g: totalWeightG,
               eaten_weight_g: totalWeightG,

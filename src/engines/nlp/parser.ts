@@ -121,13 +121,20 @@ const PREP_STOPWORDS = new Set([
 export function parsePolishNaturalLanguage(input: string): ParsedNLEntry {
   const rawInput = input ?? '';
   let text = ` ${foldPolish(rawInput)} `.replace(/\s+/g, ' ');
-  // Re-attach decimal commas/dots with OR without space before unit ("1,5kg" -> "1 5kg", "0,5 l" -> "0 5 l")
+  // Keep commas/dots while folding Polish diacritics & ł so "1,5 łyżki" matches accurately
+  const rawDiacriticFolded = rawInput
+    .replace(/[łŁ]/g, 'l')
+    .normalize('NFKD')
+    .replace(/\p{Mn}/gu, '')
+    .toLowerCase();
+  // Re-attach decimal commas/dots with OR without spaces before Polish units
+  // ("1,5kg" -> "1.5kg", "0,5  litra" -> "0.5 litra", "1,5  opakowania" -> "1.5 opakowania")
   text = text.replace(
-    /(\d+)\s+(\d+)(\s?(?:kg|g|ml|l|dag|dkg)\b)/gi,
+    /(\d+)\s+(\d+)(\s*(?:kg|dag|dkg|g|gr|gram\w*|ml|l|litr\w*|opak\w*|szklan\w*|lyzk\w*|lyzek|lyzecz\w*|szt\w*)\b)/gi,
     (_m, a: string, b: string, u: string) => {
-      // Only merge if rawInput actually had comma/dot between a and b
-      const re = new RegExp(`${a}[,.]${b}\\s?${u.trim()}`, 'i');
-      return re.test(rawInput) ? `${a}.${b}${u}` : `${a} ${b}${u}`;
+      const unitTrim = u.trim();
+      const re = new RegExp(`(?:^|[^\\d])${a}[,.]${b}\\s*${unitTrim}\\b`, 'i');
+      return re.test(rawDiacriticFolded) ? `${a}.${b}${u}` : `${a} ${b}${u}`;
     },
   );
   text = text.trim();

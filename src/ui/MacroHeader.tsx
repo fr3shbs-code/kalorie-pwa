@@ -94,9 +94,10 @@ function syncClass(s: SyncStatus, a: AuthState): string {
 
 const pct = (v: number, t: number) => (t > 0 ? Math.min(100, Math.round((v / t) * 100)) : 0);
 
-const DRINK_NAME_RE = /\b(woda|kawa|espresso|latte|cappuccino|americano|herbata|napar|izotonik|sok|kompot|koktajl|mleko)\b/i;
+const DRINK_NAME_RE =
+  /\b(woda|wody|kawa|kawy|espresso|latte|cappuccino|americano|herbata|herbaty|napar|izotonik|sok|kompot|koktajl|mleko|cola|zero)\b/i;
 
-function isDrinkEntry(e: ChronologicalLogEntry): boolean {
+export function isDrinkEntry(e: ChronologicalLogEntry): boolean {
   return (
     e.product_id === 'sys_water' ||
     e.product_id === 'quick_water' ||
@@ -216,7 +217,7 @@ export const MacroHeader: React.FC<MacroHeaderProps> = ({
 
         <button
           type="button"
-          className="macro-card"
+          className="macro-card hero-card"
           aria-expanded={expanded}
           onClick={() => setExpanded((v) => !v)}
           data-testid="macro-summary-toggle"

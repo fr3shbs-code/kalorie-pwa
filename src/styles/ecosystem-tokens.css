@@ -9,6 +9,46 @@
  * ============================================================================ */
 
 :root,
+[data-theme="light"] {
+  --eco-bg: #F3F5F8;
+  --eco-surface: #FFFFFF;
+  --eco-surface-elevated: #F8FAFC;
+  --eco-surface-interactive: #E8ECF1;
+  --eco-glass: rgba(243, 245, 248, 0.88);
+
+  --eco-border: rgba(15, 23, 42, 0.07);
+  --eco-border-strong: rgba(15, 23, 42, 0.13);
+
+  --eco-text: #0F172A;
+  --eco-text-secondary: #475569;
+  --eco-text-muted: #64748B;
+
+  --eco-accent: #10b981;
+  --eco-accent-soft: rgba(16, 185, 129, 0.12);
+  --eco-accent-border: rgba(16, 185, 129, 0.28);
+  --eco-accent-ink: #ffffff;
+
+  --eco-ok: #10b981;
+  --eco-warn: #d97706;
+  --eco-danger: #ef4444;
+  --eco-info: #0284c7;
+
+  --eco-r-sm: 12px;
+  --eco-r-md: 16px;
+  --eco-r-lg: 22px;
+  --eco-r-sheet: 26px;
+  --eco-r-pill: 9999px;
+
+  --eco-shadow-nav: 0 12px 32px -4px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.05);
+  --eco-shadow-card: 0 2px 8px rgba(15, 23, 42, 0.03), 0 10px 28px rgba(15, 23, 42, 0.035);
+
+  --eco-safe-top: env(safe-area-inset-top, 0px);
+  --eco-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --eco-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  --eco-font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", sans-serif;
+  --eco-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
 [data-theme="dark"] {
   --eco-bg: #0a0c10;
   --eco-surface: #12151c;
@@ -23,103 +63,74 @@
   --eco-text-secondary: #98a2b3;
   --eco-text-muted: #6c7688;
 
-  --eco-accent: #818cf8;
-  --eco-accent-soft: rgba(129, 140, 248, 0.16);
-  --eco-accent-border: rgba(129, 140, 248, 0.34);
-  --eco-accent-ink: #0a0c10;
+  --eco-accent: #34d399;
+  --eco-accent-soft: rgba(52, 211, 153, 0.16);
+  --eco-accent-border: rgba(52, 211, 153, 0.34);
+  --eco-accent-ink: #052e16;
 
   --eco-ok: #34d399;
   --eco-warn: #f59e0b;
   --eco-danger: #f87171;
   --eco-info: #38bdf8;
 
-  --eco-r-sm: 12px;
-  --eco-r-md: 16px;
-  --eco-r-lg: 20px;
-  --eco-r-sheet: 26px;
-  --eco-r-pill: 9999px;
-
   --eco-shadow-nav: 0 12px 32px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.07);
   --eco-shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03) inset;
-
-  --eco-safe-top: env(safe-area-inset-top, 0px);
-  --eco-safe-bottom: env(safe-area-inset-bottom, 0px);
-  --eco-font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
-  --eco-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-}
-
-[data-theme="light"] {
-  --eco-bg: #f4f6f9;
-  --eco-surface: #ffffff;
-  --eco-surface-elevated: #f8f9fc;
-  --eco-surface-interactive: #eceff4;
-  --eco-glass: rgba(244, 246, 249, 0.9);
-
-  --eco-border: rgba(15, 23, 42, 0.08);
-  --eco-border-strong: rgba(15, 23, 42, 0.14);
-
-  --eco-text: #0f172a;
-  --eco-text-secondary: #475569;
-  --eco-text-muted: #64748b;
-
-  --eco-shadow-nav: 0 12px 30px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(15, 23, 42, 0.07);
-  --eco-shadow-card: 0 2px 10px rgba(15, 23, 42, 0.04);
 }
 
 [data-app="kalorie"] {
+  --eco-accent: #10b981;
+  --eco-accent-soft: rgba(16, 185, 129, 0.12);
+  --eco-accent-border: rgba(16, 185, 129, 0.28);
+  --eco-accent-ink: #ffffff;
+}
+[data-theme="dark"][data-app="kalorie"],
+[data-theme="dark"] [data-app="kalorie"] {
   --eco-accent: #34d399;
   --eco-accent-soft: rgba(52, 211, 153, 0.16);
   --eco-accent-border: rgba(52, 211, 153, 0.34);
   --eco-accent-ink: #052e16;
 }
-[data-theme="light"][data-app="kalorie"],
-[data-theme="light"] [data-app="kalorie"] {
-  --eco-accent: #059669;
-  --eco-accent-soft: rgba(5, 150, 105, 0.12);
-  --eco-accent-border: rgba(5, 150, 105, 0.28);
-  --eco-accent-ink: #ffffff;
-}
 
 [data-app="forma"] {
-  --eco-accent: #38bdf8;
-  --eco-accent-soft: rgba(56, 189, 248, 0.16);
-  --eco-accent-border: rgba(56, 189, 248, 0.34);
-  --eco-accent-ink: #082f49;
-}
-[data-theme="light"][data-app="forma"],
-[data-theme="light"] [data-app="forma"] {
   --eco-accent: #0284c7;
   --eco-accent-soft: rgba(2, 132, 199, 0.12);
   --eco-accent-border: rgba(2, 132, 199, 0.28);
   --eco-accent-ink: #ffffff;
 }
+[data-theme="dark"][data-app="forma"],
+[data-theme="dark"] [data-app="forma"] {
+  --eco-accent: #38bdf8;
+  --eco-accent-soft: rgba(56, 189, 248, 0.16);
+  --eco-accent-border: rgba(56, 189, 248, 0.34);
+  --eco-accent-ink: #082f49;
+}
 
 [data-app="sejf"] {
-  --eco-accent: #f59e0b;
-  --eco-accent-soft: rgba(245, 158, 11, 0.16);
-  --eco-accent-border: rgba(245, 158, 11, 0.34);
-  --eco-accent-ink: #451a03;
-}
-[data-theme="light"][data-app="sejf"],
-[data-theme="light"] [data-app="sejf"] {
   --eco-accent: #d97706;
   --eco-accent-soft: rgba(217, 119, 6, 0.12);
   --eco-accent-border: rgba(217, 119, 6, 0.28);
   --eco-accent-ink: #ffffff;
 }
+[data-theme="dark"][data-app="sejf"],
+[data-theme="dark"] [data-app="sejf"] {
+  --eco-accent: #f59e0b;
+  --eco-accent-soft: rgba(245, 158, 11, 0.16);
+  --eco-accent-border: rgba(245, 158, 11, 0.34);
+  --eco-accent-ink: #451a03;
+}
 
 [data-app="hub"] {
-  --eco-accent: #818cf8;
-  --eco-accent-soft: rgba(129, 140, 248, 0.16);
-  --eco-accent-border: rgba(129, 140, 248, 0.34);
-  --eco-accent-ink: #1e1b4b;
-}
-[data-theme="light"][data-app="hub"],
-[data-theme="light"] [data-app="hub"] {
   --eco-accent: #4f46e5;
   --eco-accent-soft: rgba(79, 70, 229, 0.11);
   --eco-accent-border: rgba(79, 70, 229, 0.26);
   --eco-accent-ink: #ffffff;
+}
+[data-theme="dark"][data-app="hub"],
+[data-theme="dark"] [data-app="hub"] {
+  --eco-accent: #818cf8;
+  --eco-accent-soft: rgba(129, 140, 248, 0.16);
+  --eco-accent-border: rgba(129, 140, 248, 0.34);
+  --eco-accent-ink: #1e1b4b;
 }
 
 .eco-waffle-grid {

@@ -186,6 +186,7 @@ export const CustomProductSheet: React.FC<{
               className={entryMode === 'dish' ? 'active' : ''}
               onClick={() => {
                 setEditingId(null);
+                if (entryMode !== 'dish' && !pkgWeight) setPkgWeight('300');
                 setEntryMode('dish');
               }}
               data-testid="custom-mode-dish"
@@ -195,7 +196,10 @@ export const CustomProductSheet: React.FC<{
             <button
               type="button"
               className={entryMode === 'per100g' ? 'active' : ''}
-              onClick={() => setEntryMode('per100g')}
+              onClick={() => {
+                if (entryMode === 'dish') setPkgWeight('');
+                setEntryMode('per100g');
+              }}
               data-testid="custom-mode-100g"
             >
               Produkt (na 100g)
