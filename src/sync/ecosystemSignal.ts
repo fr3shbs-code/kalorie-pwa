@@ -338,3 +338,134 @@ export async function fetchActiveKalorieDirective(opts: {
   }
 }
 
+export const HUB_INBOX_LOCAL_KEY = 'eco_hub_inbox';
+export const CONSUMED_HUB_EVENTS_KEY = 'eco_consumed_hub_events';
+
+export interface PendingKalorieHubMeal {
+  eventId: string;
+  targetDate: string;
+  time: string;
+  description: string;
+  kcal: number;
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+}
+
+function readConsumedHubIds(): Set<string> {
+  try {
+    if (typeof localStorage === 'undefined') return new Set();
+    const raw = localStorage.getItem(CONSUMED_HUB_EVENTS_KEY);
+    if (!raw) return new Set();
+    const arr = JSON.parse(raw);
+    if (!Array.isArray(arr)) return new Set();
+    return new Set(arr.filter((x): x is string => typeof x === 'string'));
+  } catch {
+    return new Set();
+  }
+}
+
+export function markKalorieHubMealsConsumed(ids: string[]): void {
+  if (!ids.length) return;
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const set = readConsumedHubIds();
+    for (const id of ids) set.add(id);
+    localStorage.setItem(CONSUMED_HUB_EVENTS_KEY, JSON.stringify(Array.from(set).slice(-300)));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+function extractKalorieHubMeals(raw: unknown): PendingKalorieHubMeal[] {
+  const list = Array.isArray(raw)
+    ? raw
+    : raw && typeof raw === 'object' && Array.isArray((raw as { events?: unknown }).events)
+      ? (raw as { events: unknown[] }).events
+      : [];
+  const consumed = readConsumedHubIds();
+  const out: PendingKalorieHubMeal[] = [];
+
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    const ev = item as Record<string, unknown>;
+    if (typeof ev.id !== 'string' || !ev.id || consumed.has(ev.id)) continue;
+    if (ev.targetApp !== 'kalorie-pwa' || ev.kind !== 'meal_entry') continue;
+    if (typeof ev.targetDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(ev.targetDate)) continue;
+    if (!ev.payload || typeof ev.payload !== 'object') continue;
+    const p = ev.payload as Record<string, unknown>;
+    const description = typeof p.description === 'string' ? p.description.trim() : '';
+    if (!description) continue;
+    const time = typeof p.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(p.time) ? p.time : '12:00';
+    const kcal = typeof p.kcal === 'number' && Number.isFinite(p.kcal) ? clamp(Math.round(p.kcal), 0, 8000) : 0;
+    const proteinG = typeof p.proteinG === 'number' && Number.isFinite(p.proteinG) ? clamp(roundTo(p.proteinG, 1), 0, 500) : 0;
+    const carbsG = typeof p.carbsG === 'number' && Number.isFinite(p.carbsG) ? clamp(roundTo(p.carbsG, 1), 0, 1000) : 0;
+    const fatG = typeof p.fatG === 'number' && Number.isFinite(p.fatG) ? clamp(roundTo(p.fatG, 1), 0, 500) : 0;
+    out.push({
+      eventId: ev.id,
+      targetDate: ev.targetDate,
+      time,
+      description,
+      kcal,
+      proteinG,
+      carbsG,
+      fatG,
+    });
+  }
+  return out;
+}
+
+let cachedEventsFolderId: string | null = null;
+let cachedHubInboxFileId: string | null = null;
+
+export async function fetchPendingKalorieHubMeals(opts: {
+  auth?: GisAuthService;
+  drive?: DriveApiClient;
+  rootFolderId?: string;
+}): Promise<PendingKalorieHubMeal[]> {
+  const byId = new Map<string, PendingKalorieHubMeal>();
+
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const localRaw = localStorage.getItem(HUB_INBOX_LOCAL_KEY);
+      if (localRaw) {
+        for (const m of extractKalorieHubMeals(JSON.parse(localRaw))) {
+          byId.set(m.eventId, m);
+        }
+      }
+    }
+  } catch {
+    // ignore malformed local cache
+  }
+
+  if (
+    opts.auth &&
+    opts.drive &&
+    opts.auth.getValidAccessToken() &&
+    (typeof navigator === 'undefined' || navigator.onLine)
+  ) {
+    try {
+      if (!cachedEventsFolderId) {
+        const rootId = opts.rootFolderId ?? (await opts.drive.ensureFolder('PersonalEcosystem'));
+        cachedEventsFolderId = await opts.drive.ensureFolder('02_EVENTS', rootId);
+      }
+      if (!cachedHubInboxFileId) {
+        const meta = await opts.drive.findFile('hub-inbox.json', cachedEventsFolderId);
+        if (meta) cachedHubInboxFileId = meta.id;
+      }
+      if (cachedHubInboxFileId) {
+        const raw = await opts.drive.downloadJson<unknown>(cachedHubInboxFileId);
+        for (const m of extractKalorieHubMeals(raw)) {
+          byId.set(m.eventId, m);
+        }
+      }
+    } catch {
+      cachedEventsFolderId = null;
+      cachedHubInboxFileId = null;
+    }
+  }
+
+  return Array.from(byId.values());
+}
+
+

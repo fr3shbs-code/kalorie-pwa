@@ -28,7 +28,13 @@ import { getAppDB, type AppDB, type SyncOutboxItem } from '../storage/db';
 import type { CatalogRepository } from '../storage/catalogRepo';
 import type { DiaryRepository } from '../storage/diaryRepo';
 import { DriveApiClient, DriveAuthError, type EcosystemFolderIds } from './driveClient';
-import { buildKalorieSignal, fetchActiveKalorieDirective, publishKalorieSignal } from './ecosystemSignal';
+import {
+  buildKalorieSignal,
+  fetchActiveKalorieDirective,
+  fetchPendingKalorieHubMeals,
+  markKalorieHubMealsConsumed,
+  publishKalorieSignal,
+} from './ecosystemSignal';
 import type { GisAuthService } from './gisAuth';
 
 export type SyncStateKind = 'idle' | 'syncing' | 'synced' | 'offline' | 'auth_required' | 'error';
@@ -264,8 +270,9 @@ export class SyncEngine {
         await this.syncSettings(folders);
       }
 
-      // Check IntegrationInbox from future shopping app
+      // Check IntegrationInbox from future shopping app + Hub quick-dispatch inbox
       const inboxCount = await this.ingestIntegrationInbox(folders);
+      const hubMealsCount = await this.ingestHubInboxMeals(folders.root);
 
       // Daily backup check (at most once per calendar day) + retention pruning
       await this.maybeCreateDailyBackup(folders, now);
@@ -290,7 +297,7 @@ export class SyncEngine {
         lastSyncedAtMs: firstOpError ? this.status.lastSyncedAtMs : Date.now(),
         lastError: firstOpError ?? (remaining > 0 ? 'Część zmian czeka na ponowną próbę wysyłki.' : null),
         lastConflictCount: conflictsTotal,
-        inboxItemsLoaded: inboxCount,
+        inboxItemsLoaded: inboxCount + hubMealsCount,
       });
     } catch (err) {
       const remaining = await db.count('sync_outbox');
@@ -529,6 +536,59 @@ export class SyncEngine {
       }
     }
     return totalImported;
+  }
+
+  async ingestHubInboxMeals(rootFolderId?: string): Promise<number> {
+    try {
+      const pending = await fetchPendingKalorieHubMeals({
+        auth: this.auth,
+        drive: this.drive,
+        rootFolderId,
+      });
+      if (pending.length === 0) return 0;
+
+      const affectedMonths = new Set<string>();
+      const consumedIds: string[] = [];
+      for (const m of pending) {
+        const totals = {
+          kcal: m.kcal,
+          protein_g: m.proteinG,
+          carbs_g: m.carbsG,
+          sugars_g: 0,
+          fiber_g: 0,
+          fat_g: m.fatG,
+          saturated_fat_g: 0,
+          salt_g: 0,
+          micros: {},
+        };
+        await this.diary.addEntry({
+          date: m.targetDate,
+          time: m.time,
+          product_id: `hub_${m.eventId}`,
+          ean: null,
+          name: m.description,
+          brand: 'Hub',
+          store: null,
+          entered_weight_g: 100,
+          eaten_weight_g: 100,
+          portion_label: 'Wpis z Hubu',
+          totals,
+          micros_source: 'estimated',
+          source: 'quick',
+          note: 'Zaimportowano z Centrum Ekosystemu (hub-inbox.json)',
+        });
+        affectedMonths.add(m.targetDate.slice(0, 7));
+        consumedIds.push(m.eventId);
+      }
+
+      markKalorieHubMealsConsumed(consumedIds);
+      for (const month of affectedMonths) {
+        await this.enqueueMutation('monthly_log', month, false);
+      }
+      return consumedIds.length;
+    } catch {
+      return 0;
+    }
   }
 
   /** Manual JSON import fallback for IntegrationInbox batches (works 100% offline). */
