@@ -29,7 +29,7 @@ import { foldPolish, tokenize } from '../engines/search/text';
 import { getAppDB, type AppDB, type DiaryRecord, type SyncOutboxItem } from '../storage/db';
 import type { CatalogRepository } from '../storage/catalogRepo';
 import type { DiaryRepository } from '../storage/diaryRepo';
-import { DriveApiClient, DriveAuthError, type EcosystemFolderIds } from './driveClient';
+import { DriveApiClient, DriveApiError, DriveAuthError, type EcosystemFolderIds } from './driveClient';
 import {
   buildKalorieSignal,
   fetchActiveKalorieDirective,
@@ -167,6 +167,19 @@ export class SyncEngine {
 
   clearCachedFolders(): void {
     this.folders = null;
+    void this.db()
+      .then((db) => db.delete('kv_meta', 'drive_folders'))
+      .catch(() => {});
+  }
+
+  private async refreshFoldersAfterNotFound(): Promise<EcosystemFolderIds> {
+    this.folders = null;
+    const db = await this.db();
+    await db.delete('kv_meta', 'drive_folders');
+    const fresh = await this.drive.ensureEcosystemFolders();
+    this.folders = fresh;
+    await db.put('kv_meta', { key: 'drive_folders', value: fresh, updatedAtMs: Date.now() });
+    return fresh;
   }
 
   /**
@@ -191,7 +204,21 @@ export class SyncEngine {
     let conflictsTotal = 0;
 
     try {
-      const folders = await this.ensureFolders();
+      let folders = await this.ensureFolders();
+      let folderRecoveryAttempted = false;
+      const withFolderRetry = async <T>(fn: (f: EcosystemFolderIds) => Promise<T>): Promise<T> => {
+        try {
+          return await fn(folders);
+        } catch (err) {
+          if (err instanceof DriveApiError && err.status === 404 && !folderRecoveryAttempted) {
+            folderRecoveryAttempted = true;
+            folders = await this.refreshFoldersAfterNotFound();
+            return await fn(folders);
+          }
+          throw err;
+        }
+      };
+
       const now = Date.now();
       const outbox = await db.getAllFromIndex('sync_outbox', 'by_createdAtMs');
       const syncedMonths = new Set<string>();
@@ -200,22 +227,24 @@ export class SyncEngine {
       for (const op of outbox) {
         if (!opts.forceRetry && op.nextRetryAtMs > now) continue;
         try {
-          if (op.target === 'monthly_log' && op.partition) {
-            conflictsTotal += await this.syncMonth(folders, op.partition);
-            syncedMonths.add(op.partition);
-          } else if (op.target === 'custom_products') {
-            await this.syncCustomProducts(folders);
-          } else if (op.target === 'overrides') {
-            await this.syncOverrides(folders);
-          } else if (op.target === 'composite_meals') {
-            await this.syncCompositeMeals(folders);
-          } else if (op.target === 'profile') {
-            await this.syncProfile(folders);
-          } else if (op.target === 'settings') {
-            await this.syncSettings(folders);
-          } else if (op.target === 'habits') {
-            await this.pushHabitsSnapshot(folders);
-          }
+          await withFolderRetry(async (activeFolders) => {
+            if (op.target === 'monthly_log' && op.partition) {
+              conflictsTotal += await this.syncMonth(activeFolders, op.partition);
+              syncedMonths.add(op.partition);
+            } else if (op.target === 'custom_products') {
+              await this.syncCustomProducts(activeFolders);
+            } else if (op.target === 'overrides') {
+              await this.syncOverrides(activeFolders);
+            } else if (op.target === 'composite_meals') {
+              await this.syncCompositeMeals(activeFolders);
+            } else if (op.target === 'profile') {
+              await this.syncProfile(activeFolders);
+            } else if (op.target === 'settings') {
+              await this.syncSettings(activeFolders);
+            } else if (op.target === 'habits') {
+              await this.pushHabitsSnapshot(activeFolders);
+            }
+          });
           // Conditional delete: keep item queued if user edited it again while uploading
           const latest = await db.get('sync_outbox', op.op_id);
           if (latest && latest.createdAtMs === op.createdAtMs) {
@@ -246,38 +275,38 @@ export class SyncEngine {
       prevDate.setMonth(prevDate.getMonth() - 1);
       const prevMonth = localDate(prevDate.getTime()).slice(0, 7);
       if (!syncedMonths.has(currentMonth)) {
-        conflictsTotal += await this.syncMonth(folders, currentMonth);
+        conflictsTotal += await withFolderRetry((f) => this.syncMonth(f, currentMonth));
         syncedMonths.add(currentMonth);
       }
       const lastSyncedRec = await db.get('kv_meta', 'last_synced_at');
       const lastSyncedMonth = typeof lastSyncedRec?.value === 'number' ? localDate(lastSyncedRec.value).slice(0, 7) : null;
       if ((opts.pullAllMonths || (lastSyncedMonth && lastSyncedMonth !== currentMonth)) && !syncedMonths.has(prevMonth)) {
-        conflictsTotal += await this.syncMonth(folders, prevMonth);
+        conflictsTotal += await withFolderRetry((f) => this.syncMonth(f, prevMonth));
         syncedMonths.add(prevMonth);
       }
 
       // Optionally pull all remote months (e.g. first login on a fresh device)
       if (opts.pullAllMonths) {
-        const remoteLogFiles = await this.drive.listFolder(folders.logs);
+        const remoteLogFiles = await withFolderRetry((f) => this.drive.listFolder(f.logs));
         for (const f of remoteLogFiles) {
           const m = f.name.match(/^logs-(\d{4}-\d{2})\.json$/);
           if (m && !syncedMonths.has(m[1])) {
-            conflictsTotal += await this.syncMonth(folders, m[1]);
+            conflictsTotal += await withFolderRetry((af) => this.syncMonth(af, m[1]));
           }
         }
-        await this.syncCustomProducts(folders);
-        await this.syncOverrides(folders);
-        await this.syncCompositeMeals(folders);
-        await this.syncProfile(folders);
-        await this.syncSettings(folders);
+        await withFolderRetry((f) => this.syncCustomProducts(f));
+        await withFolderRetry((f) => this.syncOverrides(f));
+        await withFolderRetry((f) => this.syncCompositeMeals(f));
+        await withFolderRetry((f) => this.syncProfile(f));
+        await withFolderRetry((f) => this.syncSettings(f));
       }
 
       // Check IntegrationInbox from future shopping app + Hub quick-dispatch inbox
-      const inboxCount = await this.ingestIntegrationInbox(folders);
+      const inboxCount = await withFolderRetry((f) => this.ingestIntegrationInbox(f));
       const hubMealsCount = await this.ingestHubInboxMeals(folders.root);
 
       // Daily backup check (at most once per calendar day) + retention pruning
-      await this.maybeCreateDailyBackup(folders, now);
+      await withFolderRetry((f) => this.maybeCreateDailyBackup(f, now));
 
       // Quietly publish today's ecosystem signal (non-blocking, errors swallowed)
       void this.publishEcosystemSignal(folders.root, now);
@@ -719,7 +748,16 @@ export class SyncEngine {
   async createBackup(foldersArg?: EcosystemFolderIds, dateLabel = localDate(Date.now())): Promise<void> {
     const folders = foldersArg ?? (await this.ensureFolders());
     const bundle = await this.exportAllData({ includeDeleted: true });
-    await this.drive.upsertJsonFile(folders.backups, `backup-daily-${dateLabel}.json`, bundle);
+    try {
+      await this.drive.upsertJsonFile(folders.backups, `backup-daily-${dateLabel}.json`, bundle);
+    } catch (err) {
+      if (!foldersArg && err instanceof DriveApiError && err.status === 404) {
+        const fresh = await this.refreshFoldersAfterNotFound();
+        await this.drive.upsertJsonFile(fresh.backups, `backup-daily-${dateLabel}.json`, bundle);
+        return;
+      }
+      throw err;
+    }
   }
 
   async exportAllData(opts: { includeDeleted?: boolean } = {}): Promise<Record<string, unknown>> {
@@ -883,6 +921,7 @@ export class SyncEngine {
       } catch {
         // transaction may already be aborted
       }
+      void tx.done.catch(() => {});
       throw err;
     }
 

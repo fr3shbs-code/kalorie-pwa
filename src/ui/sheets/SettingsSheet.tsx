@@ -60,6 +60,7 @@ export const SettingsSheet: React.FC<{
   const [memStats, setMemStats] = useState<CatalogMemoryStats | null>(null);
   const [manifestTotal, setManifestTotal] = useState<number | null>(null);
   const clientIdInitializedRef = React.useRef(Boolean(settings.googleClientId || authState.clientId));
+  const lastSavedClientIdRef = React.useRef((settings.googleClientId || authState.clientId || '').trim());
   const timersRef = React.useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
 
   const scheduleTimer = (fn: () => void, ms: number) => {
@@ -83,6 +84,7 @@ export const SettingsSheet: React.FC<{
     const incoming = settings.googleClientId || authState.clientId || '';
     if (incoming) {
       setClientId(incoming);
+      lastSavedClientIdRef.current = incoming.trim();
       clientIdInitializedRef.current = true;
     }
   }, [settings.googleClientId, authState.clientId]);
@@ -247,10 +249,28 @@ export const SettingsSheet: React.FC<{
     }
   };
 
-  const persistClientId = async (val: string) => {
-    await onSaveClientId(val);
-    setClientIdSaved(true);
-    scheduleTimer(() => setClientIdSaved(false), 2500);
+  const commitClientId = (raw: string, explicitSave = false): void => {
+    const trimmed = raw.trim();
+    if (!explicitSave && !trimmed) return;
+    if (trimmed === lastSavedClientIdRef.current) {
+      if (explicitSave) {
+        setClientIdSaved(true);
+        scheduleTimer(() => setClientIdSaved(false), 2500);
+      }
+      return;
+    }
+    const prev = lastSavedClientIdRef.current;
+    lastSavedClientIdRef.current = trimmed;
+    void onSaveClientId(trimmed)
+      .then(() => {
+        setClientIdSaved(true);
+        scheduleTimer(() => setClientIdSaved(false), 2500);
+      })
+      .catch(() => {
+        if (lastSavedClientIdRef.current === trimmed) {
+          lastSavedClientIdRef.current = prev;
+        }
+      });
   };
 
   const handleImportInbox = async () => {
@@ -285,7 +305,7 @@ export const SettingsSheet: React.FC<{
         <div className="sheet-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <h2 className="sheet-title">Ustawienia</h2>
-            <span className="badge" data-testid="app-version-badge">v9</span>
+            <span className="badge" data-testid="app-version-badge">v14</span>
           </div>
           <button type="button" className="icon-btn icon-btn-sheet" aria-label="Zamknij" onClick={onClose}>
             <CloseIcon />
@@ -317,14 +337,7 @@ export const SettingsSheet: React.FC<{
                 type="button"
                 className="gsi-material-button"
                 onClick={() => {
-                  const trimmed = clientId.trim();
-                  if (trimmed && trimmed !== authState.clientId) {
-                    void (async () => {
-                      await onSaveClientId(trimmed);
-                      onGoogleSignIn();
-                    })();
-                    return;
-                  }
+                  commitClientId(clientId, false);
                   onGoogleSignIn();
                 }}
                 data-testid="btn-google-signin"
@@ -356,17 +369,13 @@ export const SettingsSheet: React.FC<{
                     setClientId(e.target.value);
                     setClientIdSaved(false);
                   }}
-                  onBlur={() => {
-                    if (clientId.trim() && clientId.trim() !== authState.clientId) {
-                      void persistClientId(clientId);
-                    }
-                  }}
+                  onBlur={() => commitClientId(clientId, false)}
                   data-testid="input-client-id"
                 />
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  onClick={() => void persistClientId(clientId)}
+                  onClick={() => commitClientId(clientId, true)}
                   data-testid="btn-save-client-id"
                 >
                   {clientIdSaved ? 'Zapisano ✓' : 'Zapisz'}

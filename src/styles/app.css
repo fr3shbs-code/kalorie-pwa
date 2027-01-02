@@ -475,6 +475,88 @@ button:active {
   white-space: nowrap;
 }
 
+/* Compact inline hydration & caffeine bar directly below hero macros */
+.quick-hydra-bar {
+  margin-top: 8px;
+  padding: 5px 6px 5px 10px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 2px rgba(10, 37, 64, 0.04);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+}
+
+.quick-hydra-stats {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  flex-shrink: 1;
+}
+
+.quick-hydra-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.quick-hydra-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+
+.quick-hydra-dot.water {
+  background: var(--water);
+}
+
+.quick-hydra-dot.caffeine {
+  background: var(--caffeine);
+}
+
+.quick-hydra-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.quick-hydra-chip {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 9999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.1s ease, background-color 0.15s ease;
+}
+
+.quick-hydra-chip:active {
+  transform: scale(0.96);
+  background: var(--surface-3);
+}
+
+.quick-hydra-chip.caffeine {
+  color: var(--caffeine);
+}
+
 .chip-btn {
   min-height: 38px;
   padding: 6px 13px;
@@ -1311,6 +1393,33 @@ button:active {
   border-radius: 14px;
   box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.42);
   pointer-events: none;
+}
+
+.scanner-stopped-box {
+  width: 100%;
+  min-height: 156px;
+  padding: 20px 16px;
+  border-radius: 18px;
+  background: var(--surface-2);
+  border: 1px dashed var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+}
+
+.scanner-stopped-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.scanner-stopped-sub {
+  font-size: 13px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .alert-box {
