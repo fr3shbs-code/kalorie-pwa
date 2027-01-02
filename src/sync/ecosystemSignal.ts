@@ -52,11 +52,20 @@ const PURE_DRINK_IDS = new Set([
   'pl_herbata',
 ]);
 
-const DRINK_NAME_RE =
-  /\b(woda|wody|kawa|kawy|espresso|latte|cappuccino|americano|herbata|herbaty|napar|izotonik|sok|kompot|koktajl|mleko|cola|zero)\b/i;
+export const DRINK_NAME_RE =
+  /\b(woda|wody|kawa|kawy|espresso|latte|cappuccino|americano|herbata|herbaty|napar|nap[oó]j|izotonik|sok|kompot|koktajl|cola|pepsi|sprite|fanta|mleko(?!\s+(?:zag[eę]szczon|skondensowan|w\s+proszku)))\b/i;
+
+const NON_DRINK_NAME_RE =
+  /\b(d[zż]em|konfitur\w*|baton\w*|czekolad\w*|cukierk\w*|ciast\w*|wafel\w*|lody|lod[oó]w|kisiel|budy[nń]|galaretk\w*|jogurt\w*|serek|ser|sos|majonez|ketchup|krem|syrop|proszek|proszku|zag[eę]szczon\w*|skondensowan\w*|o\s+smaku)\b/i;
+
+export function isDrinkName(name: string): boolean {
+  const n = name.trim();
+  if (!n || NON_DRINK_NAME_RE.test(n)) return false;
+  return DRINK_NAME_RE.test(n);
+}
 
 function isSignalDrinkEntry(e: ChronologicalLogEntry): boolean {
-  return PURE_DRINK_IDS.has(e.product_id) || DRINK_NAME_RE.test(e.name);
+  return PURE_DRINK_IDS.has(e.product_id) || isDrinkName(e.name);
 }
 
 function clamp(val: number, min: number, max: number): number {

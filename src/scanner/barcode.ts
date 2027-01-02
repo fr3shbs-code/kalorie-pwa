@@ -50,6 +50,7 @@ export async function startCameraBarcodeScan(
   videoEl: HTMLVideoElement,
   onDetected: (rawCode: string, format: string) => void,
   onError: (msg: string) => void,
+  shouldAbort?: () => boolean,
 ): Promise<CameraScannerHandle> {
   if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
     onError('Kamera jest niedostępna w tej przeglądarce — użyj ręcznego wpisania kodu EAN poniżej.');
@@ -60,6 +61,14 @@ export async function startCameraBarcodeScan(
   let stopped = false;
   let rafOrTimer: ReturnType<typeof setTimeout> | null = null;
 
+  const releaseStream = () => {
+    if (stream) {
+      for (const t of stream.getTracks()) t.stop();
+      stream = null;
+    }
+    videoEl.srcObject = null;
+  };
+
   try {
     stream = await navigator.mediaDevices.getUserMedia({
       video: {
@@ -69,11 +78,23 @@ export async function startCameraBarcodeScan(
       },
       audio: false,
     });
+    if (shouldAbort?.()) {
+      releaseStream();
+      return { stop: releaseStream };
+    }
     videoEl.srcObject = stream;
     videoEl.setAttribute('playsinline', 'true');
     videoEl.muted = true;
     await videoEl.play();
+    if (shouldAbort?.()) {
+      releaseStream();
+      return { stop: releaseStream };
+    }
   } catch (err) {
+    releaseStream();
+    if (shouldAbort?.()) {
+      return { stop: () => {} };
+    }
     const name = (err as { name?: string })?.name ?? '';
     if (name === 'NotAllowedError') {
       onError('Brak zgody na dostęp do kamery. Zezwól na kamerę w Ustawieniach Safari lub wpisz kod ręcznie.');
@@ -93,11 +114,7 @@ export async function startCameraBarcodeScan(
       clearTimeout(rafOrTimer);
       rafOrTimer = null;
     }
-    if (stream) {
-      for (const t of stream.getTracks()) t.stop();
-      stream = null;
-    }
-    videoEl.srcObject = null;
+    releaseStream();
   };
 
   const scanFrame = async () => {

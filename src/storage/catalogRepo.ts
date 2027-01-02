@@ -110,6 +110,13 @@ export function applyProductOverride(base: CatalogProduct, ov: ProductOverride |
 export class CatalogRepository {
   private manifest: CatalogManifest | null = null;
   private culinaryRef: CulinaryReference | null = null;
+  private manifestPromise: Promise<CatalogManifest> | null = null;
+  private culinaryRefPromise: Promise<CulinaryReference> | null = null;
+  private readonly searchInFlight = new Map<string, Promise<SearchIndexEntry[]>>();
+  private readonly detailInFlight = new Map<string, Promise<DetailShard>>();
+  private readonly eanInFlight = new Map<string, Promise<EanShard>>();
+  private customProductsCache: (CatalogProduct & { updatedAtMs: number; deletedAtMs?: number | null })[] | null = null;
+  private overridesCache: ProductOverride[] | null = null;
   private routingTable: RoutingTable | null = null;
   private eanPrefixMap = new Map<string, string>();
   private searchMetaById = new Map<string, { path: string; sha256: string; bytes: number }>();
@@ -124,6 +131,21 @@ export class CatalogRepository {
   // Small bounded helper index (<=2000 entries): product_id -> detailShardId
   private readonly knownDetailShard = new Map<string, string>();
   private readonly networkFetches = { search: 0, details: 0, ean: 0 };
+
+  invalidateUserCatalogCache(): void {
+    this.customProductsCache = null;
+    this.overridesCache = null;
+  }
+
+  private async fetchWithTimeout(url: string, timeoutMs = 10_000): Promise<Response> {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    try {
+      return await this.fetchImpl(url, controller ? { signal: controller.signal } : undefined);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
 
   private rememberDetailShard(productId: string, shardId: string): void {
     if (this.knownDetailShard.has(productId)) this.knownDetailShard.delete(productId);
@@ -171,27 +193,35 @@ export class CatalogRepository {
 
   async getManifest(): Promise<CatalogManifest> {
     if (this.manifest) return this.manifest;
-    const db = await this.db();
-    const cached = await db.get('shard_cache', 'meta:manifest');
-    let m: CatalogManifest | null = null;
-    try {
-      const res = await this.fetchImpl(`${this.baseUrl}/catalog-manifest.json`);
-      if (res.ok) {
-        m = (await res.json()) as CatalogManifest;
-        const bytes = new TextEncoder().encode(JSON.stringify(m)).byteLength;
-        await putShardWithLru(
-          db,
-          { shardKey: 'meta:manifest', kind: 'meta', sha256: m.generatedAt, bytes, lastUsedAt: Date.now(), payload: m },
-          this.idbMaxBytes,
-        );
+    if (this.manifestPromise) return this.manifestPromise;
+    this.manifestPromise = (async () => {
+      const db = await this.db();
+      const cached = await db.get('shard_cache', 'meta:manifest');
+      let m: CatalogManifest | null = null;
+      try {
+        const res = await this.fetchWithTimeout(`${this.baseUrl}/catalog-manifest.json`, 10_000);
+        if (res.ok) {
+          m = (await res.json()) as CatalogManifest;
+          const bytes = new TextEncoder().encode(JSON.stringify(m)).byteLength;
+          await putShardWithLru(
+            db,
+            { shardKey: 'meta:manifest', kind: 'meta', sha256: m.generatedAt, bytes, lastUsedAt: Date.now(), payload: m },
+            this.idbMaxBytes,
+          );
+        }
+      } catch {
+        // offline / timeout fallback below
       }
-    } catch {
-      // offline fallback below
+      if (!m && cached?.payload) m = cached.payload as CatalogManifest;
+      if (!m) throw new Error('Nie można załadować manifestu katalogu produktów.');
+      this.indexManifest(m);
+      return m;
+    })();
+    try {
+      return await this.manifestPromise;
+    } finally {
+      this.manifestPromise = null;
     }
-    if (!m && cached?.payload) m = cached.payload as CatalogManifest;
-    if (!m) throw new Error('Nie można załadować manifestu katalogu produktów.');
-    this.indexManifest(m);
-    return m;
   }
 
   private indexManifest(m: CatalogManifest): void {
@@ -211,113 +241,145 @@ export class CatalogRepository {
 
   async getCulinaryReference(): Promise<CulinaryReference> {
     if (this.culinaryRef) return this.culinaryRef;
-    const db = await this.db();
-    const cached = await db.get('shard_cache', 'meta:culinary');
-    let ref: CulinaryReference | null = null;
-    try {
-      const res = await this.fetchImpl(`${this.baseUrl}/culinary-reference.json`);
-      if (res.ok) {
-        ref = (await res.json()) as CulinaryReference;
-        const bytes = new TextEncoder().encode(JSON.stringify(ref)).byteLength;
-        await putShardWithLru(
-          db,
-          { shardKey: 'meta:culinary', kind: 'meta', sha256: ref.schemaVersion, bytes, lastUsedAt: Date.now(), payload: ref },
-          this.idbMaxBytes,
-        );
+    if (this.culinaryRefPromise) return this.culinaryRefPromise;
+    this.culinaryRefPromise = (async () => {
+      const db = await this.db();
+      const cached = await db.get('shard_cache', 'meta:culinary');
+      let ref: CulinaryReference | null = null;
+      try {
+        const res = await this.fetchWithTimeout(`${this.baseUrl}/culinary-reference.json`, 10_000);
+        if (res.ok) {
+          ref = (await res.json()) as CulinaryReference;
+          const bytes = new TextEncoder().encode(JSON.stringify(ref)).byteLength;
+          await putShardWithLru(
+            db,
+            { shardKey: 'meta:culinary', kind: 'meta', sha256: ref.schemaVersion, bytes, lastUsedAt: Date.now(), payload: ref },
+            this.idbMaxBytes,
+          );
+        }
+      } catch {
+        // offline / timeout fallback
       }
-    } catch {
-      // offline fallback
+      if (!ref && cached?.payload) ref = cached.payload as CulinaryReference;
+      if (!ref) throw new Error('Nie można załadować tabel obróbki termicznej.');
+      this.culinaryRef = ref;
+      return ref;
+    })();
+    try {
+      return await this.culinaryRefPromise;
+    } finally {
+      this.culinaryRefPromise = null;
     }
-    if (!ref && cached?.payload) ref = cached.payload as CulinaryReference;
-    if (!ref) throw new Error('Nie można załadować tabel obróbki termicznej.');
-    this.culinaryRef = ref;
-    return ref;
   }
 
-  private async loadSearchShard(shardId: string): Promise<SearchIndexEntry[]> {
+  private loadSearchShard(shardId: string): Promise<SearchIndexEntry[]> {
     const hit = this.searchLru.get(shardId);
-    if (hit) return hit;
-    await this.getManifest();
-    const meta = this.searchMetaById.get(shardId);
-    if (!meta) return [];
-    const key = `search:${shardId}`;
-    const db = await this.db();
-    const cached = await db.get('shard_cache', key);
-    if (cached && cached.sha256 === meta.sha256) {
-      const entries = cached.payload as SearchIndexEntry[];
-      void this.touchShardLastUsed(db, key);
+    if (hit) return Promise.resolve(hit);
+    const pending = this.searchInFlight.get(shardId);
+    if (pending) return pending;
+    const p = (async () => {
+      await this.getManifest();
+      const meta = this.searchMetaById.get(shardId);
+      if (!meta) return [];
+      const key = `search:${shardId}`;
+      const db = await this.db();
+      const cached = await db.get('shard_cache', key);
+      if (cached && cached.sha256 === meta.sha256) {
+        const entries = cached.payload as SearchIndexEntry[];
+        void this.touchShardLastUsed(db, key);
+        this.searchLru.set(shardId, entries, meta.bytes);
+        for (const e of entries) this.rememberDetailShard(e.id, e.d);
+        return entries;
+      }
+      const res = await this.fetchImpl(`${this.baseUrl}/${meta.path}`);
+      if (!res.ok) throw new Error(`Błąd ładowania shardu wyszukiwania ${shardId}: HTTP ${res.status}`);
+      this.networkFetches.search++;
+      const entries = (await res.json()) as SearchIndexEntry[];
       this.searchLru.set(shardId, entries, meta.bytes);
       for (const e of entries) this.rememberDetailShard(e.id, e.d);
+      await putShardWithLru(
+        db,
+        { shardKey: key, kind: 'search', sha256: meta.sha256, bytes: meta.bytes, lastUsedAt: Date.now(), payload: entries },
+        this.idbMaxBytes,
+      );
       return entries;
-    }
-    const res = await this.fetchImpl(`${this.baseUrl}/${meta.path}`);
-    if (!res.ok) throw new Error(`Błąd ładowania shardu wyszukiwania ${shardId}: HTTP ${res.status}`);
-    this.networkFetches.search++;
-    const entries = (await res.json()) as SearchIndexEntry[];
-    this.searchLru.set(shardId, entries, meta.bytes);
-    for (const e of entries) this.rememberDetailShard(e.id, e.d);
-    await putShardWithLru(
-      db,
-      { shardKey: key, kind: 'search', sha256: meta.sha256, bytes: meta.bytes, lastUsedAt: Date.now(), payload: entries },
-      this.idbMaxBytes,
-    );
-    return entries;
+    })().finally(() => {
+      this.searchInFlight.delete(shardId);
+    });
+    this.searchInFlight.set(shardId, p);
+    return p;
   }
 
-  private async loadDetailShard(shardId: string): Promise<DetailShard> {
+  private loadDetailShard(shardId: string): Promise<DetailShard> {
     const hit = this.detailLru.get(shardId);
-    if (hit) return hit;
-    await this.getManifest();
-    const meta = this.detailMetaById.get(shardId);
-    if (!meta) return {};
-    const key = `details:${shardId}`;
-    const db = await this.db();
-    const cached = await db.get('shard_cache', key);
-    if (cached && cached.sha256 === meta.sha256) {
-      const data = cached.payload as DetailShard;
-      void this.touchShardLastUsed(db, key);
+    if (hit) return Promise.resolve(hit);
+    const pending = this.detailInFlight.get(shardId);
+    if (pending) return pending;
+    const p = (async () => {
+      await this.getManifest();
+      const meta = this.detailMetaById.get(shardId);
+      if (!meta) return {};
+      const key = `details:${shardId}`;
+      const db = await this.db();
+      const cached = await db.get('shard_cache', key);
+      if (cached && cached.sha256 === meta.sha256) {
+        const data = cached.payload as DetailShard;
+        void this.touchShardLastUsed(db, key);
+        this.detailLru.set(shardId, data, meta.bytes);
+        return data;
+      }
+      const res = await this.fetchImpl(`${this.baseUrl}/${meta.path}`);
+      if (!res.ok) throw new Error(`Błąd ładowania shardu detali ${shardId}: HTTP ${res.status}`);
+      this.networkFetches.details++;
+      const data = (await res.json()) as DetailShard;
       this.detailLru.set(shardId, data, meta.bytes);
+      await putShardWithLru(
+        db,
+        { shardKey: key, kind: 'details', sha256: meta.sha256, bytes: meta.bytes, lastUsedAt: Date.now(), payload: data },
+        this.idbMaxBytes,
+      );
       return data;
-    }
-    const res = await this.fetchImpl(`${this.baseUrl}/${meta.path}`);
-    if (!res.ok) throw new Error(`Błąd ładowania shardu detali ${shardId}: HTTP ${res.status}`);
-    this.networkFetches.details++;
-    const data = (await res.json()) as DetailShard;
-    this.detailLru.set(shardId, data, meta.bytes);
-    await putShardWithLru(
-      db,
-      { shardKey: key, kind: 'details', sha256: meta.sha256, bytes: meta.bytes, lastUsedAt: Date.now(), payload: data },
-      this.idbMaxBytes,
-    );
-    return data;
+    })().finally(() => {
+      this.detailInFlight.delete(shardId);
+    });
+    this.detailInFlight.set(shardId, p);
+    return p;
   }
 
-  private async loadEanShard(shardId: string): Promise<EanShard> {
+  private loadEanShard(shardId: string): Promise<EanShard> {
     const hit = this.eanLru.get(shardId);
-    if (hit) return hit;
-    await this.getManifest();
-    const meta = this.eanMetaById.get(shardId);
-    if (!meta) return {};
-    const key = `ean:${shardId}`;
-    const db = await this.db();
-    const cached = await db.get('shard_cache', key);
-    if (cached && cached.sha256 === meta.sha256) {
-      const data = cached.payload as EanShard;
-      void this.touchShardLastUsed(db, key);
+    if (hit) return Promise.resolve(hit);
+    const pending = this.eanInFlight.get(shardId);
+    if (pending) return pending;
+    const p = (async () => {
+      await this.getManifest();
+      const meta = this.eanMetaById.get(shardId);
+      if (!meta) return {};
+      const key = `ean:${shardId}`;
+      const db = await this.db();
+      const cached = await db.get('shard_cache', key);
+      if (cached && cached.sha256 === meta.sha256) {
+        const data = cached.payload as EanShard;
+        void this.touchShardLastUsed(db, key);
+        this.eanLru.set(shardId, data, meta.bytes);
+        return data;
+      }
+      const res = await this.fetchImpl(`${this.baseUrl}/${meta.path}`);
+      if (!res.ok) throw new Error(`Błąd ładowania shardu EAN ${shardId}: HTTP ${res.status}`);
+      this.networkFetches.ean++;
+      const data = (await res.json()) as EanShard;
       this.eanLru.set(shardId, data, meta.bytes);
+      await putShardWithLru(
+        db,
+        { shardKey: key, kind: 'ean', sha256: meta.sha256, bytes: meta.bytes, lastUsedAt: Date.now(), payload: data },
+        this.idbMaxBytes,
+      );
       return data;
-    }
-    const res = await this.fetchImpl(`${this.baseUrl}/${meta.path}`);
-    if (!res.ok) throw new Error(`Błąd ładowania shardu EAN ${shardId}: HTTP ${res.status}`);
-    this.networkFetches.ean++;
-    const data = (await res.json()) as EanShard;
-    this.eanLru.set(shardId, data, meta.bytes);
-    await putShardWithLru(
-      db,
-      { shardKey: key, kind: 'ean', sha256: meta.sha256, bytes: meta.bytes, lastUsedAt: Date.now(), payload: data },
-      this.idbMaxBytes,
-    );
-    return data;
+    })().finally(() => {
+      this.eanInFlight.delete(shardId);
+    });
+    this.eanInFlight.set(shardId, p);
+    return p;
   }
 
   private applyOverrideToSearchEntry(e: SearchIndexEntry, ov: ProductOverride | undefined): SearchIndexEntry {
@@ -577,6 +639,7 @@ export class CatalogRepository {
       deletedAtMs: null,
     };
     await db.put('custom_products', normalized);
+    this.customProductsCache = null;
     return normalized;
   }
 
@@ -585,13 +648,16 @@ export class CatalogRepository {
     const existing = await db.get('custom_products', productId);
     if (existing) {
       await db.put('custom_products', { ...existing, updatedAtMs: Date.now(), deletedAtMs: Date.now() });
+      this.customProductsCache = null;
     }
   }
 
   async getCustomProducts(includeDeleted = false): Promise<(CatalogProduct & { updatedAtMs: number; deletedAtMs?: number | null })[]> {
-    const db = await this.db();
-    const all = await db.getAll('custom_products');
-    return includeDeleted ? all : all.filter((p) => !p.deletedAtMs);
+    if (!this.customProductsCache) {
+      const db = await this.db();
+      this.customProductsCache = await db.getAll('custom_products');
+    }
+    return includeDeleted ? [...this.customProductsCache] : this.customProductsCache.filter((p) => !p.deletedAtMs);
   }
 
   async saveOverride(productId: string, patch: ProductOverride['patch']): Promise<ProductOverride> {
@@ -615,6 +681,7 @@ export class CatalogRepository {
       deletedAtMs: null,
     };
     await db.put('product_overrides', ov);
+    this.overridesCache = null;
     return ov;
   }
 
@@ -623,13 +690,16 @@ export class CatalogRepository {
     const existing = await db.get('product_overrides', productId);
     if (existing) {
       await db.put('product_overrides', { ...existing, updatedAtMs: Date.now(), deletedAtMs: Date.now() });
+      this.overridesCache = null;
     }
   }
 
   async getAllOverrides(includeDeleted = false): Promise<ProductOverride[]> {
-    const db = await this.db();
-    const all = await db.getAll('product_overrides');
-    return includeDeleted ? all : all.filter((o) => !o.deletedAtMs);
+    if (!this.overridesCache) {
+      const db = await this.db();
+      this.overridesCache = await db.getAll('product_overrides');
+    }
+    return includeDeleted ? [...this.overridesCache] : this.overridesCache.filter((o) => !o.deletedAtMs);
   }
 
   private async getAllOverridesMap(): Promise<Map<string, ProductOverride>> {

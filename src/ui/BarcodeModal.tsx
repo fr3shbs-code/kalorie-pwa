@@ -66,6 +66,7 @@ export const BarcodeModal: React.FC<BarcodeModalProps> = ({
         (msg) => {
           if (active) setCameraError(msg);
         },
+        () => !active,
       ).then((handle) => {
         if (!active) handle.stop();
         else stopFn = handle.stop;

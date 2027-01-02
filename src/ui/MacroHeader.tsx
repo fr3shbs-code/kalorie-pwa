@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import type { ChronologicalLogEntry, MicroKey, UserProfile } from '../contracts/types';
 import { sumTotals } from '../engines/culinary/engine';
 import { EU_RWS, MICRO_LABELS_PL, microUnit } from '../engines/habits/habits';
-import type { KalorieHubDirective } from '../sync/ecosystemSignal';
+import { isDrinkName, type KalorieHubDirective } from '../sync/ecosystemSignal';
 import type { AuthState } from '../sync/gisAuth';
 import type { SyncStatus } from '../sync/syncEngine';
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, SettingsIcon, TrendsIcon } from './Icons';
@@ -98,9 +98,6 @@ function syncClass(s: SyncStatus, a: AuthState): string {
 
 const pct = (v: number, t: number) => (t > 0 ? Math.min(100, Math.round((v / t) * 100)) : 0);
 
-const DRINK_NAME_RE =
-  /\b(woda|wody|kawa|kawy|espresso|latte|cappuccino|americano|herbata|herbaty|napar|izotonik|sok|kompot|koktajl|mleko|cola|zero)\b/i;
-
 export function isDrinkEntry(e: ChronologicalLogEntry): boolean {
   return (
     e.product_id === 'sys_water' ||
@@ -110,7 +107,7 @@ export function isDrinkEntry(e: ChronologicalLogEntry): boolean {
     e.product_id === 'pl_woda' ||
     e.product_id === 'pl_kawa_czarna' ||
     e.product_id === 'pl_herbata' ||
-    DRINK_NAME_RE.test(e.name)
+    isDrinkName(e.name)
   );
 }
 

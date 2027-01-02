@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getAppServices } from './app/services';
 import type {
   AppSettings,
@@ -34,21 +34,20 @@ import {
   type KalorieHubDirective,
 } from './sync/ecosystemSignal';
 import type { SyncStatus } from './sync/syncEngine';
-import { BarcodeModal } from './ui/BarcodeModal';
 import { BottomBar, QuickAddMenuSheet } from './ui/BottomBar';
 import { MacroHeader } from './ui/MacroHeader';
-import { MealDescriptionSheet } from './ui/MealDescriptionSheet';
 import { ProductLogSheet } from './ui/ProductLogSheet';
 import { SearchOverlay } from './ui/SearchOverlay';
-import {
-  CompositeMealSheet,
-  CustomProductSheet,
-  EntryEditSheet,
-  SettingsSheet,
-  TrendsSheet,
-} from './ui/SecondarySheets';
+import { EntryEditSheet } from './ui/sheets/EntryEditSheet';
 import { SuggestionsStrip } from './ui/SuggestionsStrip';
 import { TimelineList } from './ui/TimelineList';
+
+const BarcodeModal = lazy(() => import('./ui/BarcodeModal').then((m) => ({ default: m.BarcodeModal })));
+const MealDescriptionSheet = lazy(() => import('./ui/MealDescriptionSheet').then((m) => ({ default: m.MealDescriptionSheet })));
+const CustomProductSheet = lazy(() => import('./ui/sheets/CustomProductSheet').then((m) => ({ default: m.CustomProductSheet })));
+const CompositeMealSheet = lazy(() => import('./ui/sheets/CompositeMealSheet').then((m) => ({ default: m.CompositeMealSheet })));
+const TrendsSheet = lazy(() => import('./ui/sheets/TrendsSheet').then((m) => ({ default: m.TrendsSheet })));
+const SettingsSheet = lazy(() => import('./ui/sheets/SettingsSheet').then((m) => ({ default: m.SettingsSheet })));
 
 function shiftIsoDate(iso: string, deltaDays: number): string {
   const [y, m, d] = iso.split('-').map(Number);
@@ -177,17 +176,23 @@ export const App: React.FC = () => {
 
   // Initial boot: load IndexedDB state + manifest/culinary-reference (never loading catalog shards!)
   useEffect(() => {
+    let cancelled = false;
+    let silentTimer: ReturnType<typeof setTimeout> | null = null;
     void reloadLocal().then(() => {
+      if (cancelled) return;
       if (auth.getValidAccessToken()) {
         void sync.syncNow({ pullAllMonths: true }).then(() => reloadLocal()).catch(() => {});
       } else if (auth.wasPreviouslyConnected()) {
         const runSilent = () => {
-          void auth.trySilentRefresh().then((tok) => {
-            if (tok) return sync.syncNow({ pullAllMonths: true }).then(() => reloadLocal());
-            return undefined;
-          });
+          void auth
+            .trySilentRefresh()
+            .then((tok) => {
+              if (tok) return sync.syncNow({ pullAllMonths: true }).then(() => reloadLocal());
+              return undefined;
+            })
+            .catch(() => {});
         };
-        setTimeout(runSilent, 900);
+        silentTimer = setTimeout(runSilent, 900);
       }
     });
     void catalog.getCulinaryReference().then(setCulinaryRef).catch(() => {});
@@ -208,7 +213,7 @@ export const App: React.FC = () => {
     };
     const onOnline = () => {
       void sync.refreshPendingCount();
-      if (auth.getValidAccessToken()) void sync.syncNow().then(() => reloadLocal());
+      if (auth.getValidAccessToken()) void sync.syncNow().then(() => reloadLocal()).catch(() => {});
     };
     const onOffline = () => {
       void sync.refreshPendingCount();
@@ -225,6 +230,7 @@ export const App: React.FC = () => {
       const offset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
       document.documentElement.style.setProperty('--vv-offset', `${Math.round(offset)}px`);
       document.documentElement.style.setProperty('--vv-height', `${Math.round(vv.height)}px`);
+      document.documentElement.classList.toggle('kb-open', offset > 60);
     };
     syncViewport();
     vv?.addEventListener('resize', syncViewport);
@@ -238,6 +244,11 @@ export const App: React.FC = () => {
     const timersMap = undoTimersRef.current;
 
     return () => {
+      cancelled = true;
+      if (silentTimer !== null) {
+        clearTimeout(silentTimer);
+        silentTimer = null;
+      }
       clearInterval(clockTimer);
       for (const t of timersMap.values()) clearTimeout(t);
       timersMap.clear();
@@ -249,6 +260,7 @@ export const App: React.FC = () => {
       unsubSync();
       vv?.removeEventListener('resize', syncViewport);
       vv?.removeEventListener('scroll', syncViewport);
+      document.documentElement.classList.remove('kb-open');
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('focus', onVisibility);
       window.removeEventListener('online', onOnline);
@@ -305,12 +317,47 @@ export const App: React.FC = () => {
     return () => clearTimeout(t);
   }, [today, allEntries, profile]);
 
-  // Habit engine computations (memoized on stable clockMs — zero render loops!)
-  const consumptionProfile = useMemo(
-    () => computeConsumptionProfile(allEntries, profile, clockMs),
-    [allEntries, profile, clockMs],
+  // Stable signature so the 60s clock tick does NOT re-run catalog.search() or rescan history
+  const entriesSignature = useMemo(() => {
+    let maxUpdated = 0;
+    for (const e of allEntries) {
+      if (e.updatedAtMs > maxUpdated) maxUpdated = e.updatedAtMs;
+    }
+    return `${allEntries.length}:${maxUpdated}`;
+  }, [allEntries]);
+
+  const consumptionKey = useMemo(
+    () =>
+      `${today}:${entriesSignature}:${profile.updatedAtMs}:${profile.targets.kcal}:${profile.targets.protein_g}:${profile.targets.carbs_g}:${profile.targets.fat_g}:${profile.targets.fiber_g}:${profile.targets.sodium_max_mg}:${profile.targets.caffeine_max_mg}`,
+    [today, entriesSignature, profile],
   );
-  const personalBoost = useMemo(() => personalBoostMap(allEntries, clockMs), [allEntries, clockMs]);
+  const consumptionCacheRef = useRef<{
+    key: string;
+    value: ReturnType<typeof computeConsumptionProfile>;
+  } | null>(null);
+  const consumptionProfile = useMemo(() => {
+    if (consumptionCacheRef.current && consumptionCacheRef.current.key === consumptionKey) {
+      return consumptionCacheRef.current.value;
+    }
+    const value = computeConsumptionProfile(allEntries, profile, clockMs);
+    consumptionCacheRef.current = { key: consumptionKey, value };
+    return value;
+  }, [consumptionKey, allEntries, profile, clockMs]);
+
+  const boostKey = useMemo(() => {
+    const hour = new Date(clockMs).getHours();
+    return `${today}:${hour}:${entriesSignature}`;
+  }, [today, clockMs, entriesSignature]);
+  const boostCacheRef = useRef<{ key: string; map: Map<string, number> } | null>(null);
+  const personalBoost = useMemo(() => {
+    if (boostCacheRef.current && boostCacheRef.current.key === boostKey) {
+      return boostCacheRef.current.map;
+    }
+    const map = personalBoostMap(allEntries, clockMs);
+    boostCacheRef.current = { key: boostKey, map };
+    return map;
+  }, [boostKey, allEntries, clockMs]);
+
   const temporalSuggestions = useMemo(() => {
     const raw = computeTemporalSuggestions(allEntries, clockMs, inboxItems, 8);
     const recentCutoff = clockMs - 10 * 60_000;
@@ -682,7 +729,7 @@ export const App: React.FC = () => {
     a.href = url;
     a.download = `kalorie-backup-${today}.json`;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const anyModalOpen =
@@ -712,7 +759,7 @@ export const App: React.FC = () => {
       return;
     }
     if (authState.status === 'signed_in') {
-      void sync.syncNow({ forceRetry: true, pullAllMonths: true }).then(() => reloadLocal());
+      void sync.syncNow({ forceRetry: true, pullAllMonths: true }).then(() => reloadLocal()).catch(() => {});
       return;
     }
     // 1-tap synchronous Drive reconnect right from the top bar!
@@ -909,198 +956,200 @@ export const App: React.FC = () => {
         />
       )}
 
-      {showBarcode && (
-        <BarcodeModal
-          catalog={catalog}
-          onClose={() => setShowBarcode(false)}
-          onFoundProduct={(prod, hasOv) => {
-            setShowBarcode(false);
-            setSelectedProduct({ product: prod, hasOverride: hasOv, source: 'barcode' });
-          }}
-          onCreateCustomWithEan={(ean) => {
-            setShowBarcode(false);
-            setCustomModal({ ean });
-          }}
-          onSearchByName={() => {
-            setShowBarcode(false);
-            setSearchFocused(true);
-            setTimeout(() => searchInputRef.current?.focus(), 60);
-          }}
-        />
-      )}
+      <Suspense fallback={null}>
+        {showBarcode && (
+          <BarcodeModal
+            catalog={catalog}
+            onClose={() => setShowBarcode(false)}
+            onFoundProduct={(prod, hasOv) => {
+              setShowBarcode(false);
+              setSelectedProduct({ product: prod, hasOverride: hasOv, source: 'barcode' });
+            }}
+            onCreateCustomWithEan={(ean) => {
+              setShowBarcode(false);
+              setCustomModal({ ean });
+            }}
+            onSearchByName={() => {
+              setShowBarcode(false);
+              setSearchFocused(true);
+              setTimeout(() => searchInputRef.current?.focus(), 60);
+            }}
+          />
+        )}
 
-      {customModal !== null && (
-        <CustomProductSheet
-          catalog={catalog}
-          initialEan={customModal.ean}
-          initialName={customModal.name}
-          onClose={() => setCustomModal(null)}
-          onCustomProductsChanged={async () => {
-            await sync.enqueueMutation('custom_products');
-            await reloadLocal();
-          }}
-          onSave={async ({ product, saveToCatalog, directLogGrams, directTotals, note }) => {
-            if (saveToCatalog) {
-              await catalog.saveCustomProduct(product);
+        {customModal !== null && (
+          <CustomProductSheet
+            catalog={catalog}
+            initialEan={customModal.ean}
+            initialName={customModal.name}
+            onClose={() => setCustomModal(null)}
+            onCustomProductsChanged={async () => {
               await sync.enqueueMutation('custom_products');
-            }
-            if (directLogGrams !== undefined) {
-              const totals = directTotals ?? scaleProduct(product, directLogGrams);
-              await handleConfirmLog({
-                product,
-                time: nowDateAndTime().time,
-                enteredWeightG: directLogGrams,
-                eatenWeightG: directLogGrams,
-                note,
-                totals,
-                source: 'quick',
-              });
-            } else {
-              setSelectedProduct({ product, hasOverride: false, source: 'search' });
-            }
-          }}
-        />
-      )}
+              await reloadLocal();
+            }}
+            onSave={async ({ product, saveToCatalog, directLogGrams, directTotals, note }) => {
+              if (saveToCatalog) {
+                await catalog.saveCustomProduct(product);
+                await sync.enqueueMutation('custom_products');
+              }
+              if (directLogGrams !== undefined) {
+                const totals = directTotals ?? scaleProduct(product, directLogGrams);
+                await handleConfirmLog({
+                  product,
+                  time: nowDateAndTime().time,
+                  enteredWeightG: directLogGrams,
+                  eatenWeightG: directLogGrams,
+                  note,
+                  totals,
+                  source: 'quick',
+                });
+              } else {
+                setSelectedProduct({ product, hasOverride: false, source: 'search' });
+              }
+            }}
+          />
+        )}
 
-      {mealDescModal !== null && (
-        <MealDescriptionSheet
-          catalog={catalog}
-          initialText={mealDescModal.initialText}
-          activeDate={activeDate}
-          today={today}
-          onClose={() => setMealDescModal(null)}
-          onLogMeal={async ({ name, description, time, totalWeightG, totals, ingredients, saveAsComposite }) => {
-            let compositeId: string | undefined;
-            if (saveAsComposite) {
-              const savedMeal = await diary.saveCompositeMeal({
+        {mealDescModal !== null && (
+          <MealDescriptionSheet
+            catalog={catalog}
+            initialText={mealDescModal.initialText}
+            activeDate={activeDate}
+            today={today}
+            onClose={() => setMealDescModal(null)}
+            onLogMeal={async ({ name, description, time, totalWeightG, totals, ingredients, saveAsComposite }) => {
+              let compositeId: string | undefined;
+              if (saveAsComposite) {
+                const savedMeal = await diary.saveCompositeMeal({
+                  name,
+                  ingredients,
+                  total_weight_g: totalWeightG,
+                  totals,
+                });
+                compositeId = savedMeal.meal_id;
+                await sync.enqueueMutation('composite_meals');
+              }
+              const entryPid =
+                compositeId ??
+                (ingredients.length === 1 ? ingredients[0].product_id : `meal_desc_${Date.now()}`);
+              await diary.addEntry({
+                date: activeDate,
+                time,
+                product_id: entryPid,
+                ean: null,
                 name,
-                ingredients,
-                total_weight_g: totalWeightG,
+                brand: `${ingredients.length} ${(() => {
+                  const n = ingredients.length;
+                  const mod10 = n % 10;
+                  const mod100 = n % 100;
+                  if (n === 1) return 'składnik';
+                  if (mod10 >= 2 && mod10 <= 4 && !(mod100 >= 12 && mod100 <= 14)) return 'składniki';
+                  return 'składników';
+                })()}`,
+                store: null,
+                entered_weight_g: totalWeightG,
+                eaten_weight_g: totalWeightG,
+                note: description,
                 totals,
+                micros_source: 'mixed',
+                composite_meal_id: compositeId,
+                source: 'nl',
               });
-              compositeId = savedMeal.meal_id;
+              setQuery('');
+              if (ingredients.length === 1 || compositeId) {
+                setJustLoggedProductId(entryPid);
+              }
+              await sync.enqueueMutation('monthly_log', activeDate.slice(0, 7));
+              await sync.enqueueMutation('habits');
+              await reloadLocal();
+            }}
+          />
+        )}
+
+        {showComposite && (
+          <CompositeMealSheet
+            catalog={catalog}
+            meals={compositeMeals}
+            onClose={() => setShowComposite(false)}
+            onSaveMeal={async (m) => {
+              await diary.saveCompositeMeal(m);
               await sync.enqueueMutation('composite_meals');
-            }
-            const entryPid =
-              compositeId ??
-              (ingredients.length === 1 ? ingredients[0].product_id : `meal_desc_${Date.now()}`);
-            await diary.addEntry({
-              date: activeDate,
-              time,
-              product_id: entryPid,
-              ean: null,
-              name,
-              brand: `${ingredients.length} ${(() => {
-                const n = ingredients.length;
-                const mod10 = n % 10;
-                const mod100 = n % 100;
-                if (n === 1) return 'składnik';
-                if (mod10 >= 2 && mod10 <= 4 && !(mod100 >= 12 && mod100 <= 14)) return 'składniki';
-                return 'składników';
-              })()}`,
-              store: null,
-              entered_weight_g: totalWeightG,
-              eaten_weight_g: totalWeightG,
-              note: description,
-              totals,
-              micros_source: 'mixed',
-              composite_meal_id: compositeId,
-              source: 'nl',
-            });
-            setQuery('');
-            if (ingredients.length === 1 || compositeId) {
-              setJustLoggedProductId(entryPid);
-            }
-            await sync.enqueueMutation('monthly_log', activeDate.slice(0, 7));
-            await sync.enqueueMutation('habits');
-            await reloadLocal();
-          }}
-        />
-      )}
+              await sync.enqueueMutation('habits');
+              await reloadLocal();
+            }}
+            onLogMeal={async (m) => {
+              await diary.addEntry({
+                date: activeDate,
+                time: nowDateAndTime().time,
+                product_id: m.meal_id,
+                ean: null,
+                name: m.name,
+                brand: 'Posiłek złożony',
+                store: null,
+                entered_weight_g: m.total_weight_g,
+                eaten_weight_g: m.total_weight_g,
+                totals: m.totals,
+                micros_source: 'mixed',
+                composite_meal_id: m.meal_id,
+                source: 'composite',
+              });
+              setJustLoggedProductId(m.meal_id);
+              await sync.enqueueMutation('monthly_log', activeDate.slice(0, 7));
+              await sync.enqueueMutation('habits');
+              await reloadLocal();
+            }}
+            onDeleteMeal={async (id) => {
+              await diary.deleteCompositeMeal(id);
+              await sync.enqueueMutation('composite_meals');
+              await sync.enqueueMutation('habits');
+              await reloadLocal();
+            }}
+          />
+        )}
 
-      {showComposite && (
-        <CompositeMealSheet
-          catalog={catalog}
-          meals={compositeMeals}
-          onClose={() => setShowComposite(false)}
-          onSaveMeal={async (m) => {
-            await diary.saveCompositeMeal(m);
-            await sync.enqueueMutation('composite_meals');
-            await sync.enqueueMutation('habits');
-            await reloadLocal();
-          }}
-          onLogMeal={async (m) => {
-            await diary.addEntry({
-              date: activeDate,
-              time: nowDateAndTime().time,
-              product_id: m.meal_id,
-              ean: null,
-              name: m.name,
-              brand: 'Posiłek złożony',
-              store: null,
-              entered_weight_g: m.total_weight_g,
-              eaten_weight_g: m.total_weight_g,
-              totals: m.totals,
-              micros_source: 'mixed',
-              composite_meal_id: m.meal_id,
-              source: 'composite',
-            });
-            setJustLoggedProductId(m.meal_id);
-            await sync.enqueueMutation('monthly_log', activeDate.slice(0, 7));
-            await sync.enqueueMutation('habits');
-            await reloadLocal();
-          }}
-          onDeleteMeal={async (id) => {
-            await diary.deleteCompositeMeal(id);
-            await sync.enqueueMutation('composite_meals');
-            await sync.enqueueMutation('habits');
-            await reloadLocal();
-          }}
-        />
-      )}
+        {showTrends && <TrendsSheet profile={consumptionProfile} onClose={() => setShowTrends(false)} />}
 
-      {showTrends && <TrendsSheet profile={consumptionProfile} onClose={() => setShowTrends(false)} />}
-
-      {showSettings && (
-        <SettingsSheet
-          authState={authState}
-          syncStatus={syncStatus}
-          settings={settings}
-          userProfile={profile}
-          catalog={catalog}
-          onClose={() => setShowSettings(false)}
-          onSaveClientId={async (cid) => {
-            const clean = cid.trim();
-            auth.configure(clean);
-            await diary.saveSettings({ googleClientId: clean });
-            await sync.enqueueMutation('settings');
-            await reloadLocal();
-          }}
-          onGoogleSignIn={handleGoogleSignIn}
-          onGoogleSignOut={() => auth.revoke()}
-          onSyncNow={async () => {
-            await sync.syncNow({ forceRetry: true, pullAllMonths: true });
-            await reloadLocal();
-          }}
-          onCreateBackup={() => sync.createBackup()}
-          onExportJson={handleExportJson}
-          onImportBackupJson={async (txt, mode) => {
-            const res = await sync.importFullBackupJson(txt, mode);
-            await reloadLocal();
-            return res;
-          }}
-          onImportInboxJson={async (txt) => {
-            const res = await sync.importInboxJson(txt);
-            await reloadLocal();
-            return res;
-          }}
-          onSaveTargets={async (t) => {
-            await diary.saveProfile({ ...profile, targets: t });
-            await sync.enqueueMutation('profile');
-            await reloadLocal();
-          }}
-        />
-      )}
+        {showSettings && (
+          <SettingsSheet
+            authState={authState}
+            syncStatus={syncStatus}
+            settings={settings}
+            userProfile={profile}
+            catalog={catalog}
+            onClose={() => setShowSettings(false)}
+            onSaveClientId={async (cid) => {
+              const clean = cid.trim();
+              auth.configure(clean);
+              await diary.saveSettings({ googleClientId: clean });
+              await sync.enqueueMutation('settings');
+              await reloadLocal();
+            }}
+            onGoogleSignIn={handleGoogleSignIn}
+            onGoogleSignOut={() => auth.revoke()}
+            onSyncNow={async () => {
+              await sync.syncNow({ forceRetry: true, pullAllMonths: true });
+              await reloadLocal();
+            }}
+            onCreateBackup={() => sync.createBackup()}
+            onExportJson={handleExportJson}
+            onImportBackupJson={async (txt, mode) => {
+              const res = await sync.importFullBackupJson(txt, mode);
+              await reloadLocal();
+              return res;
+            }}
+            onImportInboxJson={async (txt) => {
+              const res = await sync.importInboxJson(txt);
+              await reloadLocal();
+              return res;
+            }}
+            onSaveTargets={async (t) => {
+              await diary.saveProfile({ ...profile, targets: t });
+              await sync.enqueueMutation('profile');
+              await reloadLocal();
+            }}
+          />
+        )}
+      </Suspense>
 
       {(undoToasts.length > 0 || noticeToast) && (
         <div className="toast-stack" role="status" data-testid={undoToasts.length > 0 ? 'undo-toast' : 'notice-toast'}>
