@@ -104,8 +104,8 @@ export class GisAuthService {
       typeof import.meta !== 'undefined' && (import.meta as { env?: Record<string, string> }).env?.VITE_GOOGLE_CLIENT_ID
         ? (import.meta as { env?: Record<string, string> }).env!.VITE_GOOGLE_CLIENT_ID
         : '';
-    const storedClientId = this.persistSession ? safeGetStorage(CLIENT_ID_KEY) ?? '' : '';
-    const cid = (opts.initialClientId ?? storedClientId ?? envClientId ?? '').trim();
+    const storedClientId = this.persistSession ? (safeGetStorage(CLIENT_ID_KEY) ?? '').trim() : '';
+    const cid = (opts.initialClientId ?? '').trim() || storedClientId || envClientId.trim();
 
     if (this.persistSession) {
       this.restoreSessionFromStorage();

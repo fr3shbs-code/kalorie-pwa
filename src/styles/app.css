@@ -117,7 +117,6 @@ html[data-theme="dark"],
 [data-theme="dark"] body,
 [data-theme="dark"] #root {
   background-image: radial-gradient(circle at 50% 0%, rgba(0, 212, 182, 0.10) 0%, rgba(7, 19, 33, 0) 48%);
-  background-attachment: fixed;
 }
 
 /* Prevent iOS Safari auto-zoom on EVERY text control + hide double search clear X */
@@ -819,6 +818,10 @@ button:active {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+:root.kb-open .bottom-bar {
+  padding-bottom: 10px;
 }
 
 .search-input-wrap {

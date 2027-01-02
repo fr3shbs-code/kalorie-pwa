@@ -24,7 +24,9 @@ import type {
 import { SCHEMA_VERSION } from '../contracts/types';
 import { integrationInboxBatchSchema } from '../contracts/schemas';
 import { buildHabitSnapshot, localDate } from '../engines/habits/habits';
-import { getAppDB, type AppDB, type SyncOutboxItem } from '../storage/db';
+import { prepareQuery, type SearchResult } from '../engines/search/search';
+import { foldPolish, tokenize } from '../engines/search/text';
+import { getAppDB, type AppDB, type DiaryRecord, type SyncOutboxItem } from '../storage/db';
 import type { CatalogRepository } from '../storage/catalogRepo';
 import type { DiaryRepository } from '../storage/diaryRepo';
 import { DriveApiClient, DriveAuthError, type EcosystemFolderIds } from './driveClient';
@@ -369,13 +371,16 @@ export class SyncEngine {
     if (existing) {
       const remote = await this.drive.downloadJson<EcosystemEnvelope<(CatalogProduct & { updatedAtMs?: number; deletedAtMs?: number | null })[]>>(existing.id);
       const list = Array.isArray(remote?.data) ? remote.data : [];
+      let changed = false;
       for (const r of list) {
         const local = await db.get('custom_products', r.product_id);
         const rTs = r.updatedAtMs ?? 0;
         if (!local || rTs > (local.updatedAtMs ?? 0)) {
           await db.put('custom_products', { ...r, id: r.product_id, updatedAtMs: rTs });
+          changed = true;
         }
       }
+      if (changed) this.catalog.invalidateUserCatalogCache();
     }
     const all = await this.catalog.getCustomProducts(true);
     const envelope: EcosystemEnvelope<typeof all> = {
@@ -395,12 +400,15 @@ export class SyncEngine {
     if (existing) {
       const remote = await this.drive.downloadJson<EcosystemEnvelope<ProductOverride[]>>(existing.id);
       const list = Array.isArray(remote?.data) ? remote.data : [];
+      let changed = false;
       for (const r of list) {
         const local = await db.get('product_overrides', r.product_id);
         if (!local || r.updatedAtMs > local.updatedAtMs) {
           await db.put('product_overrides', r);
+          changed = true;
         }
       }
+      if (changed) this.catalog.invalidateUserCatalogCache();
     }
     const all = await this.catalog.getAllOverrides(true);
     const envelope: EcosystemEnvelope<ProductOverride[]> = {
@@ -518,16 +526,27 @@ export class SyncEngine {
 
   async ingestIntegrationInbox(foldersArg?: EcosystemFolderIds): Promise<number> {
     const folders = foldersArg ?? (await this.ensureFolders());
-    const files = await this.drive.listFolder(folders.integrationInbox);
+    const db = await this.db();
+    const existingKeys = new Set<string>(
+      (await db.getAllKeys('inbox_purchases')).map((k) => String(k)),
+    );
+    const seenBatchIds = new Set<string>();
     let totalImported = 0;
+
+    const processRawInbox = async (raw: unknown): Promise<void> => {
+      const imported = await this.importInboxObject(raw, { existingKeys, seenBatchIds });
+      totalImported += imported;
+    };
+
+    // 1. Legacy /PersonalEcosystem/IntegrationInbox/
+    const files = await this.drive.listFolder(folders.integrationInbox);
     for (const f of files) {
       if (f.mimeType === 'application/vnd.google-apps.folder') continue;
       if (!f.name.endsWith('.json')) continue;
       if (f.name !== 'recent-purchases.json' && !f.name.startsWith('purchase-')) continue;
       try {
         const raw = await this.drive.downloadJson<unknown>(f.id);
-        const imported = await this.importInboxObject(raw);
-        totalImported += imported;
+        await processRawInbox(raw);
         if (f.name.startsWith('purchase-')) {
           await this.drive.moveFile(f.id, folders.integrationInbox, folders.inboxProcessed);
         }
@@ -535,6 +554,25 @@ export class SyncEngine {
         // Malformed external file should never break diary sync
       }
     }
+
+    // 2. Ecosystem mirror /PersonalEcosystem/02_EVENTS/recent-purchases.json (read-only, never moved)
+    try {
+      const eventsFolder = await this.drive.findFile(
+        '02_EVENTS',
+        folders.root,
+        'application/vnd.google-apps.folder',
+      );
+      if (eventsFolder) {
+        const mirrorFile = await this.drive.findFile('recent-purchases.json', eventsFolder.id);
+        if (mirrorFile) {
+          const raw = await this.drive.downloadJson<unknown>(mirrorFile.id);
+          await processRawInbox(raw);
+        }
+      }
+    } catch {
+      // Missing or malformed 02_EVENTS mirror should never break diary sync
+    }
+
     return totalImported;
   }
 
@@ -547,37 +585,46 @@ export class SyncEngine {
       });
       if (pending.length === 0) return 0;
 
+      const db = await this.db();
       const affectedMonths = new Set<string>();
       const consumedIds: string[] = [];
+      let insertedCount = 0;
+
       for (const m of pending) {
-        const totals = {
-          kcal: m.kcal,
-          protein_g: m.proteinG,
-          carbs_g: m.carbsG,
-          sugars_g: 0,
-          fiber_g: 0,
-          fat_g: m.fatG,
-          saturated_fat_g: 0,
-          salt_g: 0,
-          micros: {},
-        };
-        await this.diary.addEntry({
-          date: m.targetDate,
-          time: m.time,
-          product_id: `hub_${m.eventId}`,
-          ean: null,
-          name: m.description,
-          brand: 'Hub',
-          store: null,
-          entered_weight_g: 100,
-          eaten_weight_g: 100,
-          portion_label: 'Wpis z Hubu',
-          totals,
-          micros_source: 'estimated',
-          source: 'quick',
-          note: 'Zaimportowano z Centrum Ekosystemu (hub-inbox.json)',
-        });
-        affectedMonths.add(m.targetDate.slice(0, 7));
+        const entryId = `hub_${m.eventId}`;
+        const existing = await db.get('diary_entries', entryId);
+        if (!existing) {
+          const totals = {
+            kcal: m.kcal,
+            protein_g: m.proteinG,
+            carbs_g: m.carbsG,
+            sugars_g: 0,
+            fiber_g: 0,
+            fat_g: m.fatG,
+            saturated_fat_g: 0,
+            salt_g: 0,
+            micros: {},
+          };
+          await this.diary.addEntry({
+            entry_id: entryId,
+            date: m.targetDate,
+            time: m.time,
+            product_id: entryId,
+            ean: null,
+            name: m.description,
+            brand: 'Hub',
+            store: null,
+            entered_weight_g: 100,
+            eaten_weight_g: 100,
+            portion_label: 'Wpis z Hubu',
+            totals,
+            micros_source: 'estimated',
+            source: 'quick',
+            note: 'Zaimportowano z Centrum Ekosystemu (hub-inbox.json)',
+          });
+          affectedMonths.add(m.targetDate.slice(0, 7));
+          insertedCount++;
+        }
         consumedIds.push(m.eventId);
       }
 
@@ -585,7 +632,7 @@ export class SyncEngine {
       for (const month of affectedMonths) {
         await this.enqueueMutation('monthly_log', month, false);
       }
-      return consumedIds.length;
+      return insertedCount;
     } catch {
       return 0;
     }
@@ -597,16 +644,28 @@ export class SyncEngine {
     return this.importInboxObjectDetailed(raw);
   }
 
-  private async importInboxObject(raw: unknown): Promise<number> {
-    const res = await this.importInboxObjectDetailed(raw);
+  private async importInboxObject(
+    raw: unknown,
+    dedup?: { existingKeys: Set<string>; seenBatchIds: Set<string> },
+  ): Promise<number> {
+    const res = await this.importInboxObjectDetailed(raw, dedup);
     return res.imported;
   }
 
-  private async importInboxObjectDetailed(raw: unknown): Promise<{ imported: number; resolvedCount: number }> {
+  private async importInboxObjectDetailed(
+    raw: unknown,
+    dedup?: { existingKeys: Set<string>; seenBatchIds: Set<string> },
+  ): Promise<{ imported: number; resolvedCount: number }> {
     const parsed = integrationInboxBatchSchema.parse(raw);
     let resolvedCount = 0;
     const enriched: IntegrationPurchaseItem[] = [];
     for (const item of parsed.items) {
+      if (dedup) {
+        if (dedup.seenBatchIds.has(item.purchase_item_id) || dedup.existingKeys.has(item.purchase_item_id)) {
+          continue;
+        }
+        dedup.seenBatchIds.add(item.purchase_item_id);
+      }
       let pid = item.product_id ?? null;
       if (!pid && item.ean) {
         const found = await this.catalog.lookupByEan(item.ean, false);
@@ -615,14 +674,18 @@ export class SyncEngine {
       if (!pid) {
         const q = `${item.name} ${item.brand ?? ''}`.trim();
         const search = await this.catalog.search(q, { limit: 1, storeHint: item.store });
-        if (search.results.length > 0 && search.results[0].score >= 8) {
+        if (search.results.length > 0 && isSafeAutoFuzzyMatch(q, search.results[0], item.store)) {
           pid = search.results[0].entry.id;
         }
       }
       if (pid) resolvedCount++;
       enriched.push({ ...item, product_id: pid });
     }
+    if (enriched.length === 0) return { imported: 0, resolvedCount: 0 };
     const imported = await this.diary.saveInboxPurchases(enriched);
+    if (dedup) {
+      for (const item of enriched) dedup.existingKeys.add(item.purchase_item_id);
+    }
     return { imported, resolvedCount };
   }
 
@@ -701,82 +764,126 @@ export class SyncEngine {
     if (obj.kind !== 'calorie-tracker/full-backup' && !Array.isArray(obj.entries)) {
       throw new Error('Ten plik nie wygląda na kopię zapasową aplikacji Kalorie.');
     }
-    const entries = Array.isArray(obj.entries) ? (obj.entries as ChronologicalLogEntry[]) : [];
-    const customProducts = Array.isArray(obj.customProducts)
-      ? (obj.customProducts as Array<CatalogProduct & { updatedAtMs?: number; deletedAtMs?: number | null }>)
-      : [];
-    const overrides = Array.isArray(obj.overrides) ? (obj.overrides as ProductOverride[]) : [];
-    const compositeMeals = Array.isArray(obj.compositeMeals) ? (obj.compositeMeals as CompositeMeal[]) : [];
+    if (obj.entries !== undefined && !Array.isArray(obj.entries)) {
+      throw new Error('Kopia zawiera nieprawidłową listę wpisów dziennika — import przerwany.');
+    }
+    if (obj.customProducts !== undefined && !Array.isArray(obj.customProducts)) {
+      throw new Error('Kopia zawiera nieprawidłową listę produktów własnych — import przerwany.');
+    }
+    if (obj.overrides !== undefined && !Array.isArray(obj.overrides)) {
+      throw new Error('Kopia zawiera nieprawidłową listę korekt produktów — import przerwany.');
+    }
+    if (obj.compositeMeals !== undefined && !Array.isArray(obj.compositeMeals)) {
+      throw new Error('Kopia zawiera nieprawidłową listę zestawów/posiłków — import przerwany.');
+    }
 
+    const entries = (obj.entries ?? []) as ChronologicalLogEntry[];
+    const customProducts = (obj.customProducts ?? []) as Array<
+      CatalogProduct & { updatedAtMs?: number; deletedAtMs?: number | null }
+    >;
+    const overrides = (obj.overrides ?? []) as ProductOverride[];
+    const compositeMeals = (obj.compositeMeals ?? []) as CompositeMeal[];
+
+    const nowMs = Date.now();
+    const preparedEntries: DiaryRecord[] = [];
     for (const e of entries) {
       if (!e || typeof e.entry_id !== 'string' || typeof e.date !== 'string' || typeof e.time !== 'string' || !e.totals) {
         throw new Error('Kopia zawiera uszkodzony wpis dziennika — import przerwany.');
       }
+      preparedEntries.push({ ...e, month: e.date.slice(0, 7) });
+    }
+
+    const preparedCustom: Array<CatalogProduct & { updatedAtMs: number; deletedAtMs?: number | null }> = [];
+    for (const p of customProducts) {
+      if (!p || typeof p !== 'object' || typeof p.product_id !== 'string') {
+        throw new Error('Kopia zawiera uszkodzony produkt własny — import przerwany.');
+      }
+      preparedCustom.push({ ...p, id: p.product_id, updatedAtMs: p.updatedAtMs ?? nowMs });
+    }
+
+    const preparedOverrides: ProductOverride[] = [];
+    for (const o of overrides) {
+      if (!o || typeof o !== 'object' || typeof o.product_id !== 'string') {
+        throw new Error('Kopia zawiera uszkodzoną korektę produktu — import przerwany.');
+      }
+      preparedOverrides.push(o);
+    }
+
+    const preparedMeals: CompositeMeal[] = [];
+    for (const m of compositeMeals) {
+      if (!m || typeof m !== 'object' || typeof m.meal_id !== 'string') {
+        throw new Error('Kopia zawiera uszkodzony zestaw/posiłek — import przerwany.');
+      }
+      preparedMeals.push(m);
     }
 
     const db = await this.db();
-    if (mode === 'replace') {
-      await Promise.all([
-        db.clear('diary_entries'),
-        db.clear('custom_products'),
-        db.clear('product_overrides'),
-        db.clear('composite_meals'),
-      ]);
-    }
-
     const affectedMonths = new Set<string>();
-    const tx = db.transaction('diary_entries', 'readwrite');
     let importedEntries = 0;
-    for (const e of entries) {
-      const existing = mode === 'merge' ? await tx.store.get(e.entry_id) : undefined;
-      if (!existing || (e.updatedAtMs ?? 0) >= (existing.updatedAtMs ?? 0)) {
-        await tx.store.put({ ...e, month: e.date.slice(0, 7) });
-        affectedMonths.add(e.date.slice(0, 7));
-        importedEntries++;
-      }
-    }
-    await tx.done;
-
     let importedCustom = 0;
-    if (customProducts.length > 0) {
-      const ctx = db.transaction('custom_products', 'readwrite');
-      for (const p of customProducts) {
-        if (!p || typeof p.product_id !== 'string') continue;
-        const existing = mode === 'merge' ? await ctx.store.get(p.product_id) : undefined;
+    let importedOverrides = 0;
+    let importedMeals = 0;
+
+    const tx = db.transaction(
+      ['diary_entries', 'custom_products', 'product_overrides', 'composite_meals'],
+      'readwrite',
+    );
+    const diaryStore = tx.objectStore('diary_entries');
+    const customStore = tx.objectStore('custom_products');
+    const overrideStore = tx.objectStore('product_overrides');
+    const mealStore = tx.objectStore('composite_meals');
+
+    try {
+      if (mode === 'replace') {
+        await Promise.all([
+          diaryStore.clear(),
+          customStore.clear(),
+          overrideStore.clear(),
+          mealStore.clear(),
+        ]);
+      }
+
+      for (const e of preparedEntries) {
+        const existing = mode === 'merge' ? await diaryStore.get(e.entry_id) : undefined;
+        if (!existing || (e.updatedAtMs ?? 0) >= (existing.updatedAtMs ?? 0)) {
+          await diaryStore.put(e);
+          affectedMonths.add(e.month);
+          importedEntries++;
+        }
+      }
+
+      for (const p of preparedCustom) {
+        const existing = mode === 'merge' ? await customStore.get(p.product_id) : undefined;
         if (!existing || (p.updatedAtMs ?? 0) >= (existing.updatedAtMs ?? 0)) {
-          await ctx.store.put({ ...p, id: p.product_id, updatedAtMs: p.updatedAtMs ?? Date.now() });
+          await customStore.put(p);
           importedCustom++;
         }
       }
-      await ctx.done;
-    }
 
-    let importedOverrides = 0;
-    if (overrides.length > 0) {
-      const otx = db.transaction('product_overrides', 'readwrite');
-      for (const o of overrides) {
-        if (!o || typeof o.product_id !== 'string') continue;
-        const existing = mode === 'merge' ? await otx.store.get(o.product_id) : undefined;
+      for (const o of preparedOverrides) {
+        const existing = mode === 'merge' ? await overrideStore.get(o.product_id) : undefined;
         if (!existing || (o.updatedAtMs ?? 0) >= (existing.updatedAtMs ?? 0)) {
-          await otx.store.put(o);
+          await overrideStore.put(o);
           importedOverrides++;
         }
       }
-      await otx.done;
-    }
 
-    let importedMeals = 0;
-    if (compositeMeals.length > 0) {
-      const mtx = db.transaction('composite_meals', 'readwrite');
-      for (const m of compositeMeals) {
-        if (!m || typeof m.meal_id !== 'string') continue;
-        const existing = mode === 'merge' ? await mtx.store.get(m.meal_id) : undefined;
+      for (const m of preparedMeals) {
+        const existing = mode === 'merge' ? await mealStore.get(m.meal_id) : undefined;
         if (!existing || (m.updatedAtMs ?? 0) >= (existing.updatedAtMs ?? 0)) {
-          await mtx.store.put(m);
+          await mealStore.put(m);
           importedMeals++;
         }
       }
-      await mtx.done;
+
+      await tx.done;
+    } catch (err) {
+      try {
+        tx.abort();
+      } catch {
+        // transaction may already be aborted
+      }
+      throw err;
     }
 
     if (obj.profile && typeof obj.profile === 'object') {
@@ -799,6 +906,9 @@ export class SyncEngine {
     for (const month of affectedMonths) {
       await this.enqueueMutation('monthly_log', month, false);
     }
+    if (mode === 'replace' || importedCustom > 0 || importedOverrides > 0) {
+      this.catalog.invalidateUserCatalogCache();
+    }
     if (importedCustom > 0) await this.enqueueMutation('custom_products', undefined, false);
     if (importedOverrides > 0) await this.enqueueMutation('overrides', undefined, false);
     if (importedMeals > 0) await this.enqueueMutation('composite_meals', undefined, false);
@@ -811,4 +921,48 @@ export class SyncEngine {
       compositeMeals: importedMeals,
     };
   }
+}
+
+function isStrongTokenMatch(queryTok: string, entryToks: string[]): boolean {
+  for (const t of entryToks) {
+    if (t === queryTok) return true;
+    if (queryTok.length >= 5 && t.length >= 5) {
+      let common = 0;
+      const lim = Math.min(queryTok.length, t.length);
+      while (common < lim && queryTok.charCodeAt(common) === t.charCodeAt(common)) common++;
+      const minLen = Math.min(queryTok.length, t.length);
+      if (common >= 5 && minLen - common <= 1 && Math.max(queryTok.length, t.length) - common <= 3) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Guards automatic IntegrationInbox fuzzy linking so a weak prefix/typo plus
+ * the +10 store boost can never auto-link to an unrelated product.
+ */
+export function isSafeAutoFuzzyMatch(
+  query: string,
+  result: SearchResult,
+  storeHint?: string | null,
+): boolean {
+  const prepared = prepareQuery(query);
+  const qTokens = prepared.tokens;
+  if (qTokens.length === 0) return false;
+  const requiredMatches = qTokens.length <= 2 ? qTokens.length : Math.ceil(qTokens.length * 0.75);
+  if (result.matchedTokens < requiredMatches) return false;
+
+  const storeMatched = Boolean(storeHint && result.entry.s.includes(storeHint));
+  const scoreWithoutStore = result.score - (storeMatched ? 10 : 0);
+  if (scoreWithoutStore < 12) return false;
+
+  const entryToks = tokenize(result.entry.nf);
+  if (result.entry.b) entryToks.push(...tokenize(foldPolish(result.entry.b)));
+  let strongCount = 0;
+  for (const qt of qTokens) {
+    if (isStrongTokenMatch(qt, entryToks)) strongCount++;
+  }
+  return strongCount >= requiredMatches;
 }

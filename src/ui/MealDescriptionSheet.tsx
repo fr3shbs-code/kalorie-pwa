@@ -121,44 +121,52 @@ export const MealDescriptionSheet: React.FC<{
       try {
         const parsed = parsePolishMealDescription(trimmed);
         setMealName(parsed.mealName);
-        const resolved: ResolvedMealRow[] = [];
-        const misses: string[] = [];
+        const outcomes = await Promise.all(
+          parsed.ingredients.map(async (item) => {
+            let searchRes = await catalog.search(item.searchQuery, { limit: 6 });
+            let matchedNote = item.autoAddedNote;
 
-        for (const item of parsed.ingredients) {
-          let searchRes = await catalog.search(item.searchQuery, { limit: 6 });
-          let matchedNote = item.autoAddedNote;
-
-          // Fallback: if a multi-word phrase (e.g. "bułka ziarnista") misses exact, try the first core word
-          if (searchRes.results.length === 0) {
-            const coreWords = item.searchQuery.split(/\s+/).filter((w) => w.length >= 3);
-            if (coreWords.length > 1) {
-              const fallbackRes = await catalog.search(coreWords[0], { limit: 6 });
-              if (fallbackRes.results.length > 0) {
-                searchRes = fallbackRes;
-                matchedNote = matchedNote ?? `Dopasowano zbliżony produkt dla „${item.rawFragment}”`;
+            // Fallback: if a multi-word phrase (e.g. "bułka ziarnista") misses exact, try the first core word
+            if (searchRes.results.length === 0) {
+              const coreWords = item.searchQuery.split(/\s+/).filter((w) => w.length >= 3);
+              if (coreWords.length > 1) {
+                const fallbackRes = await catalog.search(coreWords[0], { limit: 6 });
+                if (fallbackRes.results.length > 0) {
+                  searchRes = fallbackRes;
+                  matchedNote = matchedNote ?? `Dopasowano zbliżony produkt dla „${item.rawFragment}”`;
+                }
               }
             }
-          }
 
-          const top =
-            (!searchRes.storeHint && searchRes.results.find((r) => r.entry.d === '__staple__')) ||
-            searchRes.results[0];
-          if (top) {
-            const full = await catalog.getProductById(top.entry.id, top.entry.d);
-            if (full) {
-              resolved.push({
-                uid: nextUid(),
-                rawFragment: item.rawFragment,
-                product: full.product,
-                grams: item.inferredGrams,
-                gramsStr: String(item.inferredGrams),
-                portionLabel: item.portionLabel,
-                autoAddedNote: matchedNote,
-              });
-              continue;
+            const top =
+              (!searchRes.storeHint && searchRes.results.find((r) => r.entry.d === '__staple__')) ||
+              searchRes.results[0];
+            if (top) {
+              const full = await catalog.getProductById(top.entry.id, top.entry.d);
+              if (full) {
+                return {
+                  row: {
+                    uid: nextUid(),
+                    rawFragment: item.rawFragment,
+                    product: full.product,
+                    grams: item.inferredGrams,
+                    gramsStr: String(item.inferredGrams),
+                    portionLabel: item.portionLabel,
+                    autoAddedNote: matchedNote,
+                  } as ResolvedMealRow,
+                  miss: null as string | null,
+                };
+              }
             }
-          }
-          misses.push(item.rawFragment);
+            return { row: null as ResolvedMealRow | null, miss: item.rawFragment };
+          }),
+        );
+
+        const resolved: ResolvedMealRow[] = [];
+        const misses: string[] = [];
+        for (const o of outcomes) {
+          if (o.row) resolved.push(o.row);
+          else if (o.miss) misses.push(o.miss);
         }
 
         setRows(resolved);
@@ -193,18 +201,22 @@ export const MealDescriptionSheet: React.FC<{
     }
     let cancel = false;
     const t = setTimeout(async () => {
-      const res = await catalog.search(q, { limit: 8 });
-      if (!cancel) {
-        setMiniHits(
-          res.results.map((r) => ({
-            id: r.entry.id,
-            n: r.entry.n,
-            b: r.entry.b,
-            s: r.entry.s,
-            d: r.entry.d,
-            k: r.entry.k,
-          })),
-        );
+      try {
+        const res = await catalog.search(q, { limit: 8 });
+        if (!cancel) {
+          setMiniHits(
+            res.results.map((r) => ({
+              id: r.entry.id,
+              n: r.entry.n,
+              b: r.entry.b,
+              s: r.entry.s,
+              d: r.entry.d,
+              k: r.entry.k,
+            })),
+          );
+        }
+      } catch {
+        if (!cancel) setMiniHits([]);
       }
     }, 150);
     return () => {

@@ -7,7 +7,7 @@
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#F3F5F8",
-  "theme_color": "#F3F5F8",
+  "theme_color": "#F6F9FC",
   "lang": "pl",
   "categories": ["health", "fitness", "food"],
   "icons": [

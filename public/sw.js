@@ -12,7 +12,7 @@
  *    (those shards are managed by IndexedDB with explicit 80 MB LRU eviction).
  *  - NetworkOnly for Google Identity Services, Google Drive API, and OpenFoodFacts live API.
  */
-const CACHE_NAME = 'kalorie-shell-v13';
+const CACHE_NAME = 'kalorie-shell-v14';
 const BASE = new URL('./', self.registration.scope).pathname;
 const PRECACHE_URLS = [
   `${BASE}index.html`,
@@ -115,7 +115,35 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Static hashed assets & WASM: cache-first with background refresh (SWR)
+  // Hashed build assets (/assets/*): strict cache-first (immutable, no background SWR refetch)
+  if (url.pathname.startsWith(`${BASE}assets/`)) {
+    event.respondWith(
+      caches.match(req).then((cached) => {
+        if (cached) return cached;
+        return fetch(req)
+          .then((res) => {
+            if (res.ok && res.type === 'basic') {
+              const copy = res.clone();
+              caches
+                .open(CACHE_NAME)
+                .then((c) => c.put(req, copy))
+                .catch(() => {});
+            }
+            return res;
+          })
+          .catch(
+            () =>
+              new Response('', {
+                status: 503,
+                statusText: 'Service Unavailable',
+              }),
+          );
+      }),
+    );
+    return;
+  }
+
+  // Other static files (WASM, manifest, culinary-reference): cache-first with background refresh (SWR)
   let done;
   const keepAlive = new Promise((resolve) => {
     done = resolve;

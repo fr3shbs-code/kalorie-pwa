@@ -1,9 +1,17 @@
-import React, { useEffect, useState } from 'react';
-import type { CompositeMeal, CompositeMealIngredient } from '../../contracts/types';
+import React, { useEffect, useRef, useState } from 'react';
+import type { CatalogProduct, CompositeMeal, CompositeMealIngredient } from '../../contracts/types';
 import { scaleProduct, sumTotals } from '../../engines/culinary/engine';
 import type { CatalogRepository } from '../../storage/catalogRepo';
 import { CloseIcon } from '../Icons';
 import { parseFlexNum } from './utils';
+
+type BaseNutrition = Pick<CatalogProduct, 'per_100g' | 'micronutrients'>;
+
+type EditableIngredient = CompositeMealIngredient & {
+  gramsStr?: string;
+  _uid: string;
+  _baseNutrition?: BaseNutrition;
+};
 
 export const CompositeMealSheet: React.FC<{
   catalog: CatalogRepository;
@@ -17,9 +25,10 @@ export const CompositeMealSheet: React.FC<{
   const [name, setName] = useState('');
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<{ id: string; n: string; d: string; k: number }[]>([]);
-  const [ingredients, setIngredients] = useState<Array<CompositeMealIngredient & { gramsStr?: string; _uid: string }>>([]);
+  const [ingredients, setIngredients] = useState<EditableIngredient[]>([]);
   const [saving, setSaving] = useState(false);
-  const uidRef = React.useRef(1);
+  const uidRef = useRef(1);
+  const nutritionCacheRef = useRef<Map<string, BaseNutrition>>(new Map());
   const nextUid = () => `ing_${uidRef.current++}`;
 
   const ZERO_TOTALS: CompositeMealIngredient['totals'] = {
@@ -41,8 +50,12 @@ export const CompositeMealSheet: React.FC<{
       return;
     }
     const t = setTimeout(async () => {
-      const res = await catalog.search(query, { limit: 6 });
-      if (!cancel) setHits(res.results.map((r) => ({ id: r.entry.id, n: r.entry.n, d: r.entry.d, k: r.entry.k })));
+      try {
+        const res = await catalog.search(query, { limit: 6 });
+        if (!cancel) setHits(res.results.map((r) => ({ id: r.entry.id, n: r.entry.n, d: r.entry.d, k: r.entry.k })));
+      } catch {
+        if (!cancel) setHits([]);
+      }
     }, 150);
     return () => {
       cancel = true;
@@ -50,20 +63,53 @@ export const CompositeMealSheet: React.FC<{
     };
   }, [query, catalog]);
 
+  const scaleFromTotals = (orig: CompositeMealIngredient['totals'], origGrams: number, nextGrams: number): CompositeMealIngredient['totals'] => {
+    if (origGrams <= 0) return ZERO_TOTALS;
+    const f = nextGrams / origGrams;
+    const micros: CompositeMealIngredient['totals']['micros'] = {};
+    for (const [k, v] of Object.entries(orig.micros ?? {})) {
+      if (typeof v === 'number') micros[k as keyof typeof micros] = Math.round(v * f * 1000) / 1000;
+    }
+    return {
+      kcal: Math.round(orig.kcal * f * 10) / 10,
+      protein_g: Math.round(orig.protein_g * f * 100) / 100,
+      carbs_g: Math.round(orig.carbs_g * f * 100) / 100,
+      sugars_g: Math.round(orig.sugars_g * f * 100) / 100,
+      fiber_g: Math.round(orig.fiber_g * f * 100) / 100,
+      fat_g: Math.round(orig.fat_g * f * 100) / 100,
+      saturated_fat_g: Math.round(orig.saturated_fat_g * f * 100) / 100,
+      salt_g: Math.round(orig.salt_g * f * 100) / 100,
+      micros,
+    };
+  };
+
   const addIng = async (hit: { id: string; n: string; d: string }) => {
     const found = await catalog.getProductById(hit.id, hit.d);
     if (!found) return;
+    const baseNutrition: BaseNutrition = {
+      per_100g: found.product.per_100g,
+      micronutrients: found.product.micronutrients,
+    };
+    nutritionCacheRef.current.set(found.product.product_id, baseNutrition);
     const grams = found.product.common_portions[0]?.grams ?? 100;
-    const totals = scaleProduct(found.product, grams);
+    const totals = scaleProduct(baseNutrition, grams);
     setIngredients((prev) => [
       ...prev,
-      { product_id: found.product.product_id, name: found.product.name, grams, gramsStr: String(grams), totals, _uid: nextUid() },
+      {
+        product_id: found.product.product_id,
+        name: found.product.name,
+        grams,
+        gramsStr: String(grams),
+        totals,
+        _uid: nextUid(),
+        _baseNutrition: baseNutrition,
+      },
     ]);
     setQuery('');
     setHits([]);
   };
 
-  const updateIngGrams = async (uid: string, productId: string, rawStr: string) => {
+  const updateIngGrams = (uid: string, productId: string, rawStr: string) => {
     const parsed = parseFlexNum(rawStr);
     if (!rawStr.trim() || !Number.isFinite(parsed) || parsed <= 0) {
       setIngredients((prev) =>
@@ -71,19 +117,53 @@ export const CompositeMealSheet: React.FC<{
       );
       return;
     }
-    setIngredients((prev) => prev.map((it) => (it._uid === uid ? { ...it, gramsStr: rawStr } : it)));
-    const found = await catalog.getProductById(productId);
-    if (!found) return;
-    const totals = scaleProduct(found.product, parsed);
+    const cached = nutritionCacheRef.current.get(productId);
     setIngredients((prev) =>
-      prev.map((it) => (it._uid === uid && it.gramsStr === rawStr ? { ...it, grams: parsed, totals } : it)),
+      prev.map((it) => {
+        if (it._uid !== uid) return it;
+        const base = it._baseNutrition ?? cached;
+        if (base) {
+          return { ...it, gramsStr: rawStr, grams: parsed, totals: scaleProduct(base, parsed), _baseNutrition: base };
+        }
+        // Fallback: proportional scale from current saved totals if editing a legacy meal before lookup finishes
+        const nextTotals = it.grams > 0 ? scaleFromTotals(it.totals, it.grams, parsed) : it.totals;
+        return { ...it, gramsStr: rawStr, grams: parsed, totals: nextTotals };
+      }),
     );
   };
 
   const startEdit = (m: CompositeMeal) => {
     setEditingMealId(m.meal_id);
     setName(m.name);
-    setIngredients(m.ingredients.map((ing) => ({ ...ing, gramsStr: String(ing.grams), _uid: nextUid() })));
+    const nextRows: EditableIngredient[] = m.ingredients.map((ing) => {
+      const cached = nutritionCacheRef.current.get(ing.product_id);
+      const derivedBase: BaseNutrition | undefined =
+        cached ??
+        (ing.grams > 0
+          ? {
+              per_100g: {
+                kcal: (ing.totals.kcal / ing.grams) * 100,
+                protein_g: (ing.totals.protein_g / ing.grams) * 100,
+                carbs_g: (ing.totals.carbs_g / ing.grams) * 100,
+                sugars_g: (ing.totals.sugars_g / ing.grams) * 100,
+                fiber_g: (ing.totals.fiber_g / ing.grams) * 100,
+                fat_g: (ing.totals.fat_g / ing.grams) * 100,
+                saturated_fat_g: (ing.totals.saturated_fat_g / ing.grams) * 100,
+                salt_g: (ing.totals.salt_g / ing.grams) * 100,
+              },
+              micronutrients: Object.fromEntries(
+                Object.entries(ing.totals.micros ?? {})
+                  .filter(([, v]) => typeof v === 'number')
+                  .map(([k, v]) => [k, ((v as number) / ing.grams) * 100]),
+              ),
+            }
+          : undefined);
+      if (derivedBase && !cached) {
+        nutritionCacheRef.current.set(ing.product_id, derivedBase);
+      }
+      return { ...ing, gramsStr: String(ing.grams), _uid: nextUid(), _baseNutrition: derivedBase };
+    });
+    setIngredients(nextRows);
   };
 
   const totalTotals = sumTotals(ingredients.map((i) => i.totals));
@@ -96,9 +176,10 @@ export const CompositeMealSheet: React.FC<{
       await onSaveMeal({
         meal_id: editingMealId ?? undefined,
         name: name.trim(),
-        ingredients: ingredients.map(({ gramsStr: _gs, _uid: _u, ...rest }) => {
+        ingredients: ingredients.map(({ gramsStr: _gs, _uid: _u, _baseNutrition: _bn, ...rest }) => {
           void _gs;
           void _u;
+          void _bn;
           return rest;
         }),
         total_weight_g: Math.round(totalWeight),

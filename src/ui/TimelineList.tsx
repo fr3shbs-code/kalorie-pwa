@@ -3,7 +3,7 @@
  * Supports touch swipe-left (delete with undo) and swipe-right (duplicate to now)
  * with vertical scroll lock so scrolling never accidentally triggers a swipe.
  */
-import React, { useRef, useState } from 'react';
+import React, { useRef } from 'react';
 import type { ChronologicalLogEntry } from '../contracts/types';
 import { DONENESS_LABELS_PL, FAT_LABELS_PL, METHOD_LABELS_PL } from '../engines/culinary/engine';
 
@@ -26,10 +26,41 @@ const TimelineRow: React.FC<{
   onDelete: () => void;
   onDuplicate: () => void;
 }> = ({ entry, onSelect, onDelete, onDuplicate }) => {
-  const [dx, setDx] = useState(0);
-  const [dragging, setDragging] = useState(false);
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  const bgRef = useRef<HTMLDivElement | null>(null);
+  const dupRef = useRef<HTMLSpanElement | null>(null);
+  const delRef = useRef<HTMLSpanElement | null>(null);
+  const dxRef = useRef(0);
   const startRef = useRef<{ x: number; y: number; locked: 'none' | 'h' | 'v' } | null>(null);
   const didSwipeRef = useRef(false);
+
+  const applySwipeVisual = (dx: number, dragging: boolean) => {
+    const row = rowRef.current;
+    const bg = bgRef.current;
+    const dup = dupRef.current;
+    const del = delRef.current;
+    const pastThreshold = Math.abs(dx) >= SWIPE_THRESHOLD;
+
+    if (row) {
+      row.classList.toggle('dragging', dragging);
+      row.style.transform = dx ? `translateX(${dx}px)` : '';
+    }
+    if (bg) {
+      bg.classList.toggle('threshold', pastThreshold);
+      bg.style.background =
+        dx > 10
+          ? pastThreshold
+            ? 'rgba(94, 158, 255, 0.3)'
+            : 'rgba(94, 158, 255, 0.14)'
+          : dx < -10
+            ? pastThreshold
+              ? 'rgba(229, 83, 83, 0.34)'
+              : 'rgba(229, 83, 83, 0.16)'
+            : 'transparent';
+    }
+    if (dup) dup.style.opacity = dx > 15 ? (pastThreshold ? '1' : '0.72') : '0';
+    if (del) del.style.opacity = dx < -15 ? (pastThreshold ? '1' : '0.72') : '0';
+  };
 
   const onTouchStart = (e: React.TouchEvent) => {
     const t = e.touches[0];
@@ -39,6 +70,7 @@ const TimelineRow: React.FC<{
       return;
     }
     didSwipeRef.current = false;
+    dxRef.current = 0;
     startRef.current = { x: t.clientX, y: t.clientY, locked: 'none' };
   };
 
@@ -55,20 +87,21 @@ const TimelineRow: React.FC<{
       }
       if (Math.abs(diffX) > 12) {
         s.locked = 'h';
-        setDragging(true);
       }
     }
     if (s.locked === 'h') {
       didSwipeRef.current = true;
-      setDx(Math.max(-120, Math.min(120, diffX)));
+      const clamped = Math.max(-120, Math.min(120, diffX));
+      dxRef.current = clamped;
+      applySwipeVisual(clamped, true);
     }
   };
 
   const onTouchEnd = () => {
-    const curDx = dx;
+    const curDx = dxRef.current;
     startRef.current = null;
-    setDragging(false);
-    setDx(0);
+    dxRef.current = 0;
+    applySwipeVisual(0, false);
     if (curDx <= -SWIPE_THRESHOLD) {
       navigator.vibrate?.(15);
       onDelete();
@@ -85,8 +118,8 @@ const TimelineRow: React.FC<{
 
   const onTouchCancel = () => {
     startRef.current = null;
-    setDragging(false);
-    setDx(0);
+    dxRef.current = 0;
+    applySwipeVisual(0, false);
     didSwipeRef.current = false;
   };
 
@@ -104,8 +137,6 @@ const TimelineRow: React.FC<{
     entry.product_id.includes('caffeine') ||
     (entry.totals.kcal <= 5 && (entry.totals.micros.caffeine_mg ?? 0) >= 20);
 
-  const pastThreshold = Math.abs(dx) >= SWIPE_THRESHOLD;
-
   const cookingBadge = entry.cooking && entry.cooking.method !== 'none'
     ? [
         METHOD_LABELS_PL[entry.cooking.method],
@@ -120,25 +151,19 @@ const TimelineRow: React.FC<{
   return (
     <div className="swipe-row-wrap" data-testid="timeline-entry">
       <div
-        className={`swipe-bg ${pastThreshold ? 'threshold' : ''}`}
-        style={{
-          background:
-            dx > 10
-              ? pastThreshold ? 'rgba(94, 158, 255, 0.3)' : 'rgba(94, 158, 255, 0.14)'
-              : dx < -10
-                ? pastThreshold ? 'rgba(229, 83, 83, 0.34)' : 'rgba(229, 83, 83, 0.16)'
-                : 'transparent',
-        }}
+        ref={bgRef}
+        className="swipe-bg"
+        style={{ background: 'transparent' }}
       >
-        <span className="swipe-bg-dup" style={{ opacity: dx > 15 ? (pastThreshold ? 1 : 0.72) : 0 }}>Duplikuj</span>
-        <span className="swipe-bg-del" style={{ opacity: dx < -15 ? (pastThreshold ? 1 : 0.72) : 0 }}>Usuń</span>
+        <span ref={dupRef} className="swipe-bg-dup" style={{ opacity: 0 }}>Duplikuj</span>
+        <span ref={delRef} className="swipe-bg-del" style={{ opacity: 0 }}>Usuń</span>
       </div>
 
       <div
+        ref={rowRef}
         role="button"
         tabIndex={0}
-        className={`timeline-card ${dragging ? 'dragging' : ''}`}
-        style={{ transform: dx ? `translateX(${dx}px)` : undefined }}
+        className="timeline-card"
         onClick={() => {
           if (didSwipeRef.current) return;
           onSelect();

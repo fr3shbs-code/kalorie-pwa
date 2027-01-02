@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CatalogManifest, ChronologicalLogEntry, MonthlyLogPayload } from '../../src/contracts/types';
 import { CatalogRepository, RAM_LIMIT_BYTES, type FetchLike } from '../../src/storage/catalogRepo';
 import { closeAppDB, getAppDB } from '../../src/storage/db';
@@ -182,7 +182,14 @@ describe('Sharded Catalog Performance, RAM Budget & IndexedDB LRU Protection', (
 });
 
 describe('Offline-First Queue, Google Drive GIS Sync, LWW Conflict Backup & IntegrationInbox', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('queues offline edits, syncs to /PersonalEcosystem/, resolves conflicts with backup, ingests inbox, and handles 401', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-28T12:00:00Z'));
+
     const dbName = `test_sync_${Date.now()}`;
     const fakeDrive = new FakeDriveServer();
     let online = false;
