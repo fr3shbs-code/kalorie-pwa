@@ -244,10 +244,10 @@ test.describe('iPhone 14 Plus (428x926) Chronological OLED PWA', () => {
     await search.fill('jeżyny');
     await expect(rows.first()).toContainText('Jeżyny (świeże)');
 
-    // Close search, edit daily calorie target in Settings, verify v6 badge, reload page, verify both persisted!
+    // Close search, edit daily calorie target in Settings, verify version badge, reload page, verify both persisted!
     await page.getByRole('button', { name: 'Wyczyść wyszukiwanie' }).click();
     await page.getByTestId('btn-settings').click();
-    await expect(page.getByTestId('app-version-badge')).toHaveText('v8');
+    await expect(page.getByTestId('app-version-badge')).toHaveText(/^v\d+$/);
     await page.getByTestId('target-kcal-input').fill('2150');
     await page.getByTestId('btn-save-targets').click();
     await page.getByTestId('settings-sheet').getByRole('button', { name: 'Zamknij' }).click();

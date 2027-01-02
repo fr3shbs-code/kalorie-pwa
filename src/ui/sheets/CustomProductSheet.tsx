@@ -35,7 +35,8 @@ export const CustomProductSheet: React.FC<{
   const [fat, setFat] = useState('');
   const [salt, setSalt] = useState('0');
   const [cookCat, setCookCat] = useState<CookingCategory>('non_cookable');
-  const [saveToCatalog, setSaveToCatalog] = useState(true);
+  const [saveToCatalog, setSaveToCatalog] = useState(Boolean(initialEan));
+  const saveToCatalogTouchedRef = React.useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [myProducts, setMyProducts] = useState<CatalogProduct[]>([]);
@@ -186,7 +187,10 @@ export const CustomProductSheet: React.FC<{
               className={entryMode === 'dish' ? 'active' : ''}
               onClick={() => {
                 setEditingId(null);
-                if (entryMode !== 'dish' && !pkgWeight) setPkgWeight('300');
+                if (entryMode !== 'dish') {
+                  if (!pkgWeight) setPkgWeight('300');
+                  if (!saveToCatalogTouchedRef.current) setSaveToCatalog(false);
+                }
                 setEntryMode('dish');
               }}
               data-testid="custom-mode-dish"
@@ -197,7 +201,10 @@ export const CustomProductSheet: React.FC<{
               type="button"
               className={entryMode === 'per100g' ? 'active' : ''}
               onClick={() => {
-                if (entryMode === 'dish') setPkgWeight('');
+                if (entryMode === 'dish') {
+                  setPkgWeight('');
+                  if (!saveToCatalogTouchedRef.current) setSaveToCatalog(true);
+                }
                 setEntryMode('per100g');
               }}
               data-testid="custom-mode-100g"
@@ -327,7 +334,10 @@ export const CustomProductSheet: React.FC<{
             <input
               type="checkbox"
               checked={saveToCatalog}
-              onChange={(e) => setSaveToCatalog(e.target.checked)}
+              onChange={(e) => {
+                saveToCatalogTouchedRef.current = true;
+                setSaveToCatalog(e.target.checked);
+              }}
               style={{ width: 18, height: 18 }}
             />
             Zapisz w mojej bazie do ponownego użycia

@@ -24,11 +24,20 @@ export const BarcodeModal: React.FC<BarcodeModalProps> = ({
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [cameraStopped, setCameraStopped] = useState(false);
   const [cameraAttempt, setCameraAttempt] = useState(0);
   const [manualEan, setManualEan] = useState('');
   const [busy, setBusy] = useState(false);
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [lookupResult, setLookupResult] = useState<BarcodeLookupResult | null>(null);
+
+  const handleRescan = () => {
+    setLookupResult(null);
+    setLookupError(null);
+    setCameraError(null);
+    setCameraStopped(false);
+    setCameraAttempt((n) => n + 1);
+  };
 
   const runLookup = async (code: string) => {
     const clean = code.replace(/[\s-]+/g, '').trim();
@@ -60,6 +69,7 @@ export const BarcodeModal: React.FC<BarcodeModalProps> = ({
         videoRef.current,
         (code) => {
           if (!active) return;
+          setCameraStopped(true);
           setManualEan(code);
           void runLookup(code);
         },
@@ -79,6 +89,24 @@ export const BarcodeModal: React.FC<BarcodeModalProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cameraAttempt]);
 
+  const stoppedTitle = busy
+    ? 'Sprawdzanie kodu...'
+    : lookupError
+      ? 'Błąd wyszukiwania'
+      : lookupResult?.status === 'invalid_checksum'
+        ? 'Nieprawidłowy kod EAN'
+        : lookupResult?.status === 'scale_barcode'
+          ? 'Wykryto kod wagowy'
+          : lookupResult?.status === 'not_found'
+            ? 'Nie znaleziono produktu'
+            : lookupResult?.status === 'offline'
+              ? 'Brak połączenia (offline)'
+              : lookupResult?.status === 'rate_limited'
+                ? 'Limit zapytań OpenFoodFacts'
+                : lookupResult?.status === 'network_error'
+                  ? 'Błąd połączenia z bazą'
+                  : 'Skanowanie zatrzymane';
+
   return (
     <div className="sheet-backdrop" onClick={onClose} data-testid="barcode-modal">
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
@@ -90,22 +118,39 @@ export const BarcodeModal: React.FC<BarcodeModalProps> = ({
         </div>
 
         <div className="sheet-body">
-          {!cameraError ? (
-            <div className="scanner-video-box">
-              <video ref={videoRef} playsInline muted autoPlay />
-              <div className="scanner-reticle" />
-            </div>
-          ) : (
+          {cameraError ? (
             <div className="alert-box" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <span>{cameraError}</span>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
                 style={{ width: '100%' }}
-                onClick={() => setCameraAttempt((n) => n + 1)}
+                onClick={handleRescan}
               >
                 Skanuj ponownie
               </button>
+            </div>
+          ) : cameraStopped ? (
+            <div className="scanner-stopped-box" role="status" data-testid="scanner-stopped-state">
+              <strong className="scanner-stopped-title">{stoppedTitle}</strong>
+              {manualEan && (
+                <span className="scanner-stopped-sub">Zeskanowany kod: {manualEan}</span>
+              )}
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                style={{ marginTop: 4 }}
+                disabled={busy}
+                onClick={handleRescan}
+                data-testid="btn-rescan"
+              >
+                Skanuj ponownie
+              </button>
+            </div>
+          ) : (
+            <div className="scanner-video-box">
+              <video ref={videoRef} playsInline muted autoPlay />
+              <div className="scanner-reticle" />
             </div>
           )}
 
@@ -130,20 +175,6 @@ export const BarcodeModal: React.FC<BarcodeModalProps> = ({
               {busy ? '...' : 'Szukaj'}
             </button>
           </form>
-
-          {!cameraError && lookupResult && (
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              style={{ width: '100%' }}
-              onClick={() => {
-                setLookupResult(null);
-                setCameraAttempt((n) => n + 1);
-              }}
-            >
-              Skanuj ponownie
-            </button>
-          )}
 
           {lookupResult && lookupResult.status === 'scale_barcode' && (
             <div className="alert-box" style={{ display: 'flex', flexDirection: 'column', gap: 8 }} data-testid="ean-scale-alert">

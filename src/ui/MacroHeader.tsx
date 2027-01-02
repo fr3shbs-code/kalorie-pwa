@@ -294,6 +294,54 @@ export const MacroHeader: React.FC<MacroHeaderProps> = ({
           </div>
         </button>
 
+        <div className="quick-hydra-bar" role="group" aria-label="Szybkie nawodnienie i kofeina" data-testid="quick-hydra-bar">
+          <div className="quick-hydra-stats">
+            <span className="quick-hydra-stat" title={`Woda wypita: ${drunkWaterMl} / ${t.water_ml} ml`} data-testid="quick-bar-water-count">
+              <span className="quick-hydra-dot water" aria-hidden="true" />
+              {drunkWaterMl} ml
+            </span>
+            <span className="quick-hydra-stat" title={`Kofeina: ${caffeineMg} / ${t.caffeine_max_mg} mg`} data-testid="quick-bar-caffeine-count">
+              <span className="quick-hydra-dot caffeine" aria-hidden="true" />
+              {caffeineMg} mg
+            </span>
+          </div>
+          <div className="quick-hydra-actions">
+            <button
+              type="button"
+              className="quick-hydra-chip"
+              onClick={() => {
+                navigator.vibrate?.(10);
+                onQuickWater(250);
+              }}
+              data-testid="quick-bar-water-250"
+            >
+              +250 ml
+            </button>
+            <button
+              type="button"
+              className="quick-hydra-chip"
+              onClick={() => {
+                navigator.vibrate?.(10);
+                onQuickWater(500);
+              }}
+              data-testid="quick-bar-water-500"
+            >
+              +500 ml
+            </button>
+            <button
+              type="button"
+              className="quick-hydra-chip caffeine"
+              onClick={() => {
+                navigator.vibrate?.(10);
+                onQuickCaffeine(80, 'Espresso');
+              }}
+              data-testid="quick-bar-caffeine-80"
+            >
+              +Espresso
+            </button>
+          </div>
+        </div>
+
         {hubDirective && (hubDirective.kcalDelta !== 0 || hubDirective.gentleMode || hubDirective.caffeineCutoffHour) && (
           <button
             type="button"
